@@ -18,7 +18,7 @@ before(async () => {
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [path.join(root, "dist", "server.js")], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), DATABASE_URL: "", JWT_SECRET: "", AI_BASE_URL: "", AI_API_KEY: "", AI_MODEL: "" },
+    env: { ...process.env, PORT: String(port), DATABASE_URL: "", JWT_SECRET: "", AI_BASE_URL: "", AI_API_KEY: "", AI_MODEL: "", UPLOADS_DISABLED: "1" },
     stdio: "ignore",
   });
   let ready = false;
@@ -40,6 +40,7 @@ test("health endpoint reports unconfigured services honestly", async () => {
   assert.equal(body.database, "not_configured");
   assert.equal(body.ai, "not_configured");
   assert.equal(body.vision, "not_configured");
+  assert.equal(body.uploads, "disabled");
   assert.equal(body.status, "needs_configuration");
 });
 

@@ -38,7 +38,12 @@ const authLimit=Number(process.env.AUTH_RATE_LIMIT||30);
 const apiWindowMs=Number(process.env.API_RATE_WINDOW_MS||60*1000);
 const apiLimit=Number(process.env.API_RATE_LIMIT||120);
 const rateLimitsDisabled=process.env.DISABLE_RATE_LIMIT==="1";
+const uploadsDisabled=process.env.UPLOADS_DISABLED==="1";
 const passThrough:express.RequestHandler=(_req,_res,next)=>next();
+const requireUploadsEnabled:express.RequestHandler=(_req,res,next)=>{
+  if(uploadsDisabled)return res.status(503).json({error:"User file uploads are disabled on this deployment until malware scanning is configured."});
+  next();
+};
 app.use("/api/auth", rateLimitsDisabled?passThrough:rateLimit({ windowMs: authWindowMs, limit: authLimit, standardHeaders: true, legacyHeaders: false, message: { error: "Too many sign-in attempts from this network. Please wait a few minutes and try again." } }));
 app.use("/api", rateLimitsDisabled?passThrough:rateLimit({ windowMs: apiWindowMs, limit: apiLimit, standardHeaders: true, legacyHeaders: false, message: { error: "Too many requests. Please slow down and try again in a moment." } }));
 const aiLimiter=rateLimit({windowMs:60*60*1000,limit:30,standardHeaders:true,legacyHeaders:false,message:{error:"AI request limit reached. Please try again later."}});
@@ -236,7 +241,7 @@ app.get("/api/health", async (_req, res) => {
     catch { database = "unavailable"; }
   }
   const providers=providerReadiness({baseUrl:process.env.AI_BASE_URL,apiKey:process.env.AI_API_KEY,model:process.env.AI_MODEL,visionModel:process.env.AI_VISION_MODEL});
-  res.status(database === "unavailable" ? 503 : 200).json({ status: database === "connected" ? "ok" : "needs_configuration", database, ...providers });
+  res.status(database === "unavailable" ? 503 : 200).json({ status: database === "connected" ? "ok" : "needs_configuration", database, uploads:uploadsDisabled?"disabled":"enabled", ...providers });
 });
 
 app.post("/api/auth/register", async (req, res, next) => {
@@ -830,7 +835,7 @@ app.get("/api/knowledge-base",authenticate,async(req:AuthRequest,res,next)=>{
     res.json({documents:result.rows,query:""});
   }catch(error){next(error);}
 });
-app.post("/api/knowledge-base/documents",authenticate,upload.array("files",10),async(req:AuthRequest,res,next)=>{
+app.post("/api/knowledge-base/documents",authenticate,requireUploadsEnabled,upload.array("files",10),async(req:AuthRequest,res,next)=>{
   const savedKeys:string[]=[];
   const insertedIds:string[]=[];
   try{
@@ -867,7 +872,7 @@ app.delete("/api/knowledge-base/documents/:id",authenticate,async(req:AuthReques
     res.status(204).end();
   }catch(error){next(error);}
 });
-app.post("/api/projects/:id/documents", authenticate, upload.array("files", 10), async (req: AuthRequest, res, next) => {
+app.post("/api/projects/:id/documents", authenticate, requireUploadsEnabled, upload.array("files", 10), async (req: AuthRequest, res, next) => {
   try {
     const project = await query("SELECT id FROM projects WHERE id=$1 AND user_id=$2", [req.params.id, req.userId]);
     if (!project.rowCount) return res.status(404).json({ error: "Project not found." });
@@ -1083,7 +1088,7 @@ app.patch("/api/projects/:id/steps/:stepId", authenticate, async (req:AuthReques
     res.json({step:result.rows[0]});
   } catch(error){next(error);}
 });
-app.post("/api/projects/:id/steps/:stepId/verify",authenticate,aiLimiter,verificationUpload.single("screenshot"),async(req:AuthRequest,res,next)=>{
+app.post("/api/projects/:id/steps/:stepId/verify",authenticate,aiLimiter,requireUploadsEnabled,verificationUpload.single("screenshot"),async(req:AuthRequest,res,next)=>{
   try{
     if(!req.file)return res.status(400).json({error:"Attach a PNG or JPEG screenshot to verify this step."});
     if(!fileSignatureMatches(req.file))return res.status(415).json({error:"Screenshot contents do not match the declared image type."});

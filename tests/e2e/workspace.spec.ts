@@ -15,6 +15,19 @@ test("new project form opens and validates empty input", async ({ page }) => {
   await expect(page.getByText("Add an assignment title, description, or a file to create a project.")).toBeVisible();
 });
 
+test("public deployment with uploads disabled communicates the security boundary", async ({ page }) => {
+  await page.route("**/api/health", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ status: "ok", database: "connected", ai: "not_configured", vision: "not_configured", uploads: "disabled" }),
+  }));
+  await page.goto("/");
+  await page.getByRole("button", { name: /New project/ }).first().click();
+  await expect(page.getByRole("button", { name: "Uploads disabled" })).toBeDisabled();
+  await expect(page.locator('.modal input[type="file"]')).toBeDisabled();
+  await expect(page.getByText("File uploads are disabled on this deployment until malware scanning is configured.")).toBeVisible();
+});
+
 test("sign in modal is accessible from the account control", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "+" }).click();

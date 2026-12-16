@@ -28,7 +28,9 @@ The API applies the base schema and numbered migrations before accepting request
 
 ## Public website
 
-GitHub Pages hosts a **read-only interface preview** at <https://twinn481-coder.github.io/mapsteps-ai/>. It has no API/database, and sign-in, project creation, file upload, and AI actions are intentionally unavailable. The full-stack Render blueprint is separate and has not been provisioned.
+The full-stack public site is deployed on Vercel at <https://mapsteps-ai.vercel.app>. It serves the React app and the Express API (`/api/*`) from serverless functions in `api/index.js`, backed by a free Neon PostgreSQL database provisioned through the Vercel Marketplace. `vercel.json` contains the build and rewrite configuration; the Vercel project holds the server secrets (`JWT_SECRET`, `AI_ENCRYPTION_KEY`) and `UPLOADS_DISABLED=1` because serverless filesystems are ephemeral. Sign-in, projects, GeoJSON map layers with structural validation, Project Passport, evidence history and PDF export are available. Document/screenshot uploads and user-supplied AI keys work on a persistent server but uploads are intentionally disabled on Vercel until private durable storage and malware scanning are added. To redeploy, run `npx vercel --prod`.
+
+GitHub Pages hosts a **read-only interface preview** at <https://twinn481-coder.github.io/mapsteps-ai/>. It has no API/database, and sign-in, project creation, file upload, and AI actions are intentionally unavailable. The Render blueprint remains an alternative single-host deployment option.
 
 ## Repository layout
 

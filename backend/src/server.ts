@@ -6,7 +6,6 @@ import rateLimit from "express-rate-limit";
 import bcrypt from "bcryptjs";
 import multer from "multer";
 import mammoth from "mammoth";
-import { PDFParse } from "pdf-parse";
 import WordExtractor from "word-extractor";
 import nodemailer from "nodemailer";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
@@ -143,6 +142,7 @@ const passportInputSchema = z.object({
 async function extractDocumentText(file: Express.Multer.File): Promise<string | null> {
   if (file.mimetype === "text/plain") return file.buffer.toString("utf8").slice(0, 500_000);
   if (file.mimetype === "application/pdf") {
+    const { PDFParse } = await import("pdf-parse");
     const parser = new PDFParse({ data: file.buffer });
     try {
       const result = await parser.getText();
@@ -1268,7 +1268,11 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   res.status(500).json({ error: "Unexpected server error." });
 });
 
-if (pool) {
-  await pool.query("SELECT 1").catch(() => undefined);
+export default app;
+
+if (!process.env.VERCEL) {
+  if (pool) {
+    await pool.query("SELECT 1").catch(() => undefined);
+  }
+  app.listen(port, () => console.log(`MAPSTEPS API listening on http://localhost:${port}`));
 }
-app.listen(port, () => console.log(`MAPSTEPS API listening on http://localhost:${port}`));

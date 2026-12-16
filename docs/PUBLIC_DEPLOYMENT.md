@@ -1,5 +1,14 @@
 # Public deployment
 
+## Vercel full-stack deployment (live)
+
+- **Public URL:** <https://mapsteps-ai.vercel.app>
+- **Frontend + API:** Vercel (Vite static build + Express serverless function in `api/index.js`, rewrites in `vercel.json`).
+- **Database:** Neon PostgreSQL (free plan via Vercel Marketplace), migrations `schema.sql` + `001`–`013` applied.
+- **Secrets:** `JWT_SECRET`, `AI_ENCRYPTION_KEY` generated and stored as Vercel Production secrets; `DATABASE_URL` is injected by Neon. None are committed to GitHub.
+- **Current limits:** `UPLOADS_DISABLED=1` on Vercel because serverless filesystems are ephemeral, so document/screenshot uploads are disabled. Sign-in, projects, text briefs, GeoJSON layers, structural validation, Project Passport, evidence history and PDF export work. AI works per account after the user saves a provider key in Settings.
+- **Redeploy:** `npx vercel --prod` from the repository root after `vercel link`.
+
 ## GitHub Pages preview
 
 The public, read-only frontend preview is deployed from `dist` by the GitHub Actions workflow:

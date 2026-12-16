@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // The read-only GitHub Pages preview needs its own build and server; see playwright.preview.config.ts.
+  testIgnore: "public-preview.spec.ts",
   fullyParallel: true,
   reporter: "list",
   use: {

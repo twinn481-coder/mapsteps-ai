@@ -23,7 +23,7 @@
 - Owner-scoped project CRUD, history and usage.
 - Private document upload, extraction, search, OCR and project chat.
 - AI analysis, workflow generation, screenshot verification, provider credentials and connection testing.
-- Project GeoJSON layers and server-generated PDF reports.
+- Project GeoJSON layers, versioned Project Passport, recorded evidence events and server-generated PDF reports.
 
 See `AUDIT_CURRENT_SYSTEM.md` for the dated feature inventory, gaps, and implementation sequence.
 

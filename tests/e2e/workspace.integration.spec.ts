@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 
 test.skip(!process.env.MAPSTEPS_E2E_DB_API, "Requires a configured API and PostgreSQL database.");
 
@@ -83,6 +84,13 @@ test("project map shows an uploaded GeoJSON layer and removes test accounts afte
     token=await page.evaluate(()=>localStorage.getItem("mapsteps_token"));
     const layers=await request.get("http://localhost:4000/api/projects",{headers:{authorization:`Bearer ${token}`}});
     expect(layers.ok()).toBeTruthy();
+    const project=(await layers.json()).projects.find((item:{title:string})=>item.title==="Map E2E project");
+    expect(project).toBeTruthy();
+    const evidence=await request.get(`http://localhost:4000/api/projects/${project.id}/evidence`,{headers:{authorization:`Bearer ${token}`}});
+    expect(evidence.ok()).toBeTruthy();
+    const eventTypes=(await evidence.json()).events.map((event:{event_type:string})=>event.event_type);
+    expect(eventTypes).toContain("map_layer.uploaded");
+    expect(eventTypes).toContain("map_layer.deleted");
   }finally{
     token=token||await page.evaluate(()=>localStorage.getItem("mapsteps_token")).catch(()=>null);
     if(token)await request.delete("http://localhost:4000/api/auth/me",{headers:{authorization:`Bearer ${token}`}}).catch(()=>undefined);
@@ -93,7 +101,7 @@ test("Project Passport is created, owner-scoped, versioned and exported as a PDF
   let ownerToken: string | null = null;
   let otherToken: string | null = null;
   try {
-    const ownerEmail = `passport-owner-${Date.now()}@example.test`;
+    const ownerEmail = `passport-owner-${randomUUID()}@example.test`;
     const ownerSignup = await request.post("http://localhost:4000/api/auth/register", {
       data: { name: "Passport owner", email: ownerEmail, password: "SecurePassportPassword123!" },
     });
@@ -114,6 +122,8 @@ test("Project Passport is created, owner-scoped, versioned and exported as a PDF
     expect(initialBody.passport.objective).toBe("User-recorded objective for an E2E project.");
     expect(initialBody.passport.version).toBe(1);
     expect(initialBody.evidence.notice).toContain("not independent validation");
+    expect(initialBody.evidence.processingEvents.map((event: { event_type: string }) => event.event_type)).toContain("project.created");
+    expect(initialBody.evidence.processingEvents.map((event: { event_type: string }) => event.event_type)).toContain("passport.created");
 
     const saved = await request.put(`http://localhost:4000/api/projects/${projectId}/passport`, {
       headers: ownerHeaders,
@@ -136,15 +146,20 @@ test("Project Passport is created, owner-scoped, versioned and exported as a PDF
     expect(revisionsResponse.ok()).toBeTruthy();
     const revisions = (await revisionsResponse.json()).revisions;
     expect(revisions.map((revision: { version: number }) => revision.version)).toEqual([2, 1]);
+    const evidenceResponse = await request.get(`http://localhost:4000/api/projects/${projectId}/evidence`, { headers: ownerHeaders });
+    expect(evidenceResponse.ok()).toBeTruthy();
+    const evidenceEvents = (await evidenceResponse.json()).events as Array<{ event_type: string; event_data: Record<string, unknown> }>;
+    expect(evidenceEvents.some((event) => event.event_type === "passport.revised" && event.event_data.version === 2)).toBeTruthy();
 
     const otherSignup = await request.post("http://localhost:4000/api/auth/register", {
-      data: { name: "Other owner", email: `passport-other-${Date.now()}@example.test`, password: "SecurePassportPassword123!" },
+      data: { name: "Other owner", email: `passport-other-${randomUUID()}@example.test`, password: "SecurePassportPassword123!" },
     });
     expect(otherSignup.status()).toBe(201);
     otherToken = (await otherSignup.json()).token;
     const otherHeaders = { authorization: `Bearer ${otherToken}` };
     expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport`, { headers: otherHeaders })).status()).toBe(404);
     expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport/revisions`, { headers: otherHeaders })).status()).toBe(404);
+    expect((await request.get(`http://localhost:4000/api/projects/${projectId}/evidence`, { headers: otherHeaders })).status()).toBe(404);
     expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport.pdf`, { headers: otherHeaders })).status()).toBe(404);
 
     const pdf = await request.get(`http://localhost:4000/api/projects/${projectId}/passport.pdf`, { headers: ownerHeaders });
@@ -163,7 +178,7 @@ test("Project Passport is editable from the workspace and downloads its real PDF
     await page.goto("/");
     await page.getByRole("button", { name: "+" }).click();
     await page.getByRole("button", { name: "Create account" }).first().click();
-    const email = `passport-ui-${Date.now()}@example.test`;
+    const email = `passport-ui-${randomUUID()}@example.test`;
     await page.getByPlaceholder("Your name").fill("Passport UI E2E");
     await page.getByPlaceholder("you@example.com").fill(email);
     await page.getByPlaceholder("Password").fill("SecurePassportUiPassword123!");
@@ -177,6 +192,7 @@ test("Project Passport is editable from the workspace and downloads its real PDF
 
     const passport = page.locator(".passport-section");
     await expect(passport.getByRole("heading", { name: /Project Passport/ })).toBeVisible();
+    await expect(passport.locator(".passport-event-history").getByText("Project created")).toBeVisible();
     await passport.getByLabel("Project objective").fill("Document a reproducible GIS workflow.");
     await passport.getByRole("button", { name: "Add data source" }).click();
     await passport.getByLabel("Dataset name 1").fill("Owner-recorded dataset");
@@ -187,6 +203,7 @@ test("Project Passport is editable from the workspace and downloads its real PDF
     await passport.getByRole("button", { name: "Save Passport" }).click();
     await expect(passport.getByRole("status")).toContainText("Passport saved");
     await expect(passport.getByText("Not independently validated")).toBeVisible();
+    await expect(passport.locator(".passport-event-history").getByText("Project Passport revised")).toBeVisible();
 
     await passport.getByRole("button", { name: "Revision history" }).click();
     await expect(passport.locator(".passport-history").getByText("Version 2")).toBeVisible();

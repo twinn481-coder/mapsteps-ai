@@ -433,9 +433,17 @@ app.post("/api/projects", authenticate, async (req: AuthRequest, res, next) => {
       [req.userId,project.id,input.description],
     );
     const p=passport.rows[0];
-    await client.query(
-      "INSERT INTO project_passport_revisions(passport_id,user_id,project_id,version,snapshot) VALUES($1,$2,$3,$4,jsonb_build_object('objective',$5::text,'dataSources',$6::jsonb,'coordinateReferenceSystem',$7::text,'processingMethods',$8::jsonb,'technicalNotes',$9::text,'limitations',$10::text,'reproducibilityNotes',$11::text))",
+    const initialRevision=await client.query(
+      "INSERT INTO project_passport_revisions(passport_id,user_id,project_id,version,snapshot) VALUES($1,$2,$3,$4,jsonb_build_object('objective',$5::text,'dataSources',$6::jsonb,'coordinateReferenceSystem',$7::text,'processingMethods',$8::jsonb,'technicalNotes',$9::text,'limitations',$10::text,'reproducibilityNotes',$11::text)) RETURNING id",
       [p.id,req.userId,project.id,p.version,p.objective,p.data_sources,p.coordinate_reference_system,p.processing_methods,p.technical_notes,p.limitations,p.reproducibility_notes],
+    );
+    await client.query(
+      "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'project.created','user','project',$2,$3::jsonb)",
+      [req.userId,project.id,JSON.stringify({software:project.software,hasBrief:Boolean(project.description)})],
+    );
+    await client.query(
+      "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'passport.created','system','passport_revision',$3,$4::jsonb)",
+      [req.userId,project.id,initialRevision.rows[0].id,JSON.stringify({version:p.version,reason:"initial_project_record"})],
     );
     await client.query("COMMIT");
     res.status(201).json({ project: result.rows[0] });
@@ -463,7 +471,7 @@ app.get("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res
       [req.params.id,req.userId],
     );
     if(!project.rowCount)return res.status(404).json({error:"Project not found."});
-    const [passport,documents,layers,steps,assessments]=await Promise.all([
+    const [passport,documents,layers,steps,assessments,processingEvents]=await Promise.all([
       query(
         "SELECT id,objective,data_sources AS \"dataSources\",coordinate_reference_system AS \"coordinateReferenceSystem\",processing_methods AS \"processingMethods\",technical_notes AS \"technicalNotes\",limitations,reproducibility_notes AS \"reproducibilityNotes\",version,created_at,updated_at FROM project_passports WHERE project_id=$1 AND user_id=$2",
         [req.params.id,req.userId],
@@ -484,6 +492,10 @@ app.get("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res
         "SELECT v.id,v.step_id,v.image_name,v.result,v.created_at,s.title AS step_title FROM verifications v JOIN workflow_steps s ON s.id=v.step_id AND s.user_id=v.user_id AND s.project_id=v.project_id WHERE v.project_id=$1 AND v.user_id=$2 ORDER BY v.created_at DESC LIMIT 50",
         [req.params.id,req.userId],
       ),
+      query(
+        "SELECT id,event_type,actor_type,source_type,source_id,event_data,created_at FROM project_evidence_events WHERE project_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 200",
+        [req.params.id,req.userId],
+      ),
     ]);
     if(!passport.rowCount)return res.status(503).json({error:"Project Passport storage is not initialized. Apply database migrations and retry."});
     res.json({
@@ -494,8 +506,9 @@ app.get("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res
         mapLayers:layers.rows,
         workflowSteps:steps.rows,
         screenshotAssessments:assessments.rows,
+        processingEvents:processingEvents.rows,
         aiAnalysisRecorded:Boolean(project.rows[0].has_analysis),
-        notice:"These are records observed in MAPSTEPS. Uploaded metadata and AI screenshot assessments are not independent validation of GIS outputs.",
+        notice:"These are events and records observed in MAPSTEPS. They document recorded actions, not independent validation of GIS outputs.",
       },
     });
   } catch(error){next(error);}
@@ -523,8 +536,13 @@ app.put("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res
                   'technicalNotes',technical_notes,
                   'limitations',limitations,
                   'reproducibilityNotes',reproducibility_notes
-                )
-         FROM updated
+          )
+          FROM updated
+          RETURNING id,passport_id,user_id,project_id,version
+       ), evidence AS (
+         INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data)
+         SELECT user_id,project_id,'passport.revised','user','passport_revision',id,jsonb_build_object('version',version)
+         FROM revision
          RETURNING id
        )
        SELECT id,objective,data_sources AS "dataSources",
@@ -553,6 +571,20 @@ app.get("/api/projects/:id/passport/revisions", authenticate, async (req: AuthRe
       [req.params.id,req.userId],
     );
     res.json({revisions:revisions.rows});
+  }catch(error){next(error);}
+});
+app.get("/api/projects/:id/evidence", authenticate, async (req: AuthRequest, res, next) => {
+  try{
+    const project=await query("SELECT id FROM projects WHERE id=$1 AND user_id=$2",[req.params.id,req.userId]);
+    if(!project.rowCount)return res.status(404).json({error:"Project not found."});
+    const events=await query(
+      "SELECT id,event_type,actor_type,source_type,source_id,event_data,created_at FROM project_evidence_events WHERE project_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 500",
+      [req.params.id,req.userId],
+    );
+    res.json({
+      events:events.rows,
+      notice:"These events document actions recorded by MAPSTEPS. They do not prove that the resulting GIS data or output is correct.",
+    });
   }catch(error){next(error);}
 });
 app.get("/api/projects/:id/report.pdf", authenticate, async (req: AuthRequest, res, next) => {
@@ -595,7 +627,7 @@ app.get("/api/projects/:id/report.pdf", authenticate, async (req: AuthRequest, r
 });
 app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest, res, next) => {
   try{
-    const [project,passport,documents,layers,steps,assessments]=await Promise.all([
+    const [project,passport,documents,layers,steps,assessments,events]=await Promise.all([
       query<{id:string;title:string;description:string;software:string;has_analysis:boolean;created_at:string;updated_at:string}>(
         "SELECT id,title,description,software,analysis IS NOT NULL AS has_analysis,created_at,updated_at FROM projects WHERE id=$1 AND user_id=$2",
         [req.params.id,req.userId],
@@ -618,6 +650,10 @@ app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest,
       ),
       query<{image_name:string;result:any;created_at:string;step_title:string}>(
         "SELECT v.image_name,v.result,v.created_at,s.title AS step_title FROM verifications v JOIN workflow_steps s ON s.id=v.step_id AND s.user_id=v.user_id AND s.project_id=v.project_id WHERE v.project_id=$1 AND v.user_id=$2 ORDER BY v.created_at DESC LIMIT 50",
+        [req.params.id,req.userId],
+      ),
+      query<{event_type:string;actor_type:string;event_data:any;created_at:string}>(
+        "SELECT event_type,actor_type,event_data,created_at FROM project_evidence_events WHERE project_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 200",
         [req.params.id,req.userId],
       ),
     ]);
@@ -658,10 +694,14 @@ app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest,
     line("Uploaded documents",documents.rows.length);documents.rows.forEach((item)=>line(item.original_name,`${item.mime_type} · ${item.processing_status} · ${item.size_bytes} bytes`));
     line("GeoJSON layers stored",layers.rows.length);layers.rows.forEach((layer)=>line(layer.name,`${layer.feature_count} features · GeoJSON`));
     line("AI assignment analysis stored",p.has_analysis ? "Recorded in project" : "No AI assignment analysis record");
-    section("7. Validation records");
+    section("7. Recorded processing history");
+    if(!events.rows.length)doc.text("No processing events are recorded.");
+    events.rows.forEach((event)=>{bold(9);doc.text(`${event.event_type} · ${event.actor_type} · ${new Date(event.created_at).toISOString()}`);body(8);doc.text(JSON.stringify(event.event_data||{}));});
+    body(8);doc.fillColor("#775").text("This timeline documents recorded actions; it does not certify that their GIS outputs are correct.").fillColor("#111");
+    section("8. Validation records");
     if(!assessments.rows.length)doc.text("No screenshot assessment records are stored for this project.");
     assessments.rows.forEach((item)=>{bold(9);doc.text(`${item.step_title} · ${item.image_name}`);line("Assessment result",item.result?.status||"No status recorded");line("Summary",item.result?.summary||"");body(8);doc.fillColor("#775").text("This is an AI screenshot assessment, not an independent GIS data or output validation.").fillColor("#111");});
-    section("8. Technical notes, limitations and reproducibility");
+    section("9. Technical notes, limitations and reproducibility");
     line("Technical notes",record.technicalNotes);line("Limitations",record.limitations);line("Reproducibility notes",record.reproducibilityNotes);
     doc.moveDown().fontSize(8).fillColor("#666").text("Evidence in this document distinguishes owner-recorded information from records observed in MAPSTEPS. No source, CRS, algorithm, or GIS result is independently verified unless an explicit validation record says so.");
     if(!hasUnicodeFont)doc.text("Unicode font not found; set PDF_FONT_PATH to a TTF file to render Vietnamese or Chinese.");
@@ -696,7 +736,18 @@ app.post("/api/projects/:id/layers", authenticate, async (req: AuthRequest, res,
     const serialized = JSON.stringify(input.geojson);
     if (serialized.length > 7 * 1024 * 1024) return res.status(413).json({ error: "The map file is larger than 7 MB." });
     const result = await query(
-      "INSERT INTO project_layers(user_id,project_id,name,geojson,feature_count) VALUES($1,$2,$3,$4,$5) RETURNING id,name,feature_count,created_at,geojson",
+      `WITH inserted AS (
+         INSERT INTO project_layers(user_id,project_id,name,geojson,feature_count)
+         VALUES($1,$2,$3,$4,$5)
+         RETURNING id,name,feature_count,created_at,geojson
+       ), evidence AS (
+         INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data)
+         SELECT $1,$2,'map_layer.uploaded','user','project_layer',id,
+                jsonb_build_object('name',name,'featureCount',feature_count)
+         FROM inserted
+         RETURNING id
+       )
+       SELECT * FROM inserted`,
       [req.userId, req.params.id, input.name, serialized, input.geojson.features.length],
     );
     res.status(201).json({ layer: result.rows[0] });
@@ -704,7 +755,20 @@ app.post("/api/projects/:id/layers", authenticate, async (req: AuthRequest, res,
 });
 app.delete("/api/projects/:id/layers/:layerId", authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const removed = await query("DELETE FROM project_layers WHERE id=$1 AND project_id=$2 AND user_id=$3 RETURNING id", [req.params.layerId, req.params.id, req.userId]);
+    const removed = await query(
+      `WITH removed AS (
+         DELETE FROM project_layers WHERE id=$1 AND project_id=$2 AND user_id=$3
+         RETURNING id,name,feature_count
+       ), evidence AS (
+         INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data)
+         SELECT $3,$2,'map_layer.deleted','user','project_layer',id,
+                jsonb_build_object('name',name,'featureCount',feature_count)
+         FROM removed
+         RETURNING id
+       )
+       SELECT id FROM removed`,
+      [req.params.layerId, req.params.id, req.userId],
+    );
     if (!removed.rowCount) return res.status(404).json({ error: "Map layer not found." });
     res.json({ message: "Map layer removed." });
   } catch (error) { next(error); }
@@ -824,6 +888,10 @@ app.post("/api/projects/:id/documents", authenticate, upload.array("files", 10),
           [id, req.userId, req.params.id, safeName, storageKey, file.mimetype, file.size, extractedText, status],
         );
         if(extractedText)await indexDocument(req.userId!,String(req.params.id),id,extractedText);
+        await query(
+          "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'document.uploaded','user','document',$3,$4::jsonb)",
+          [req.userId,req.params.id,id,JSON.stringify({name:safeName,mimeType:file.mimetype,sizeBytes:file.size,extractionStatus:status})],
+        );
         saved.push(result.rows[0]);
       } catch (error) {
         await query("DELETE FROM documents WHERE id=$1 AND user_id=$2 AND project_id=$3",[id,req.userId,req.params.id]).catch(()=>undefined);
@@ -875,6 +943,10 @@ app.post("/api/projects/:id/documents/:documentId/ocr", authenticate, aiLimiter,
         await client.query(`INSERT INTO document_chunks(user_id,project_id,document_id,chunk_index,content) VALUES ${tuples}`,values);
       }
       await client.query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)",[req.userId,req.params.id,ai.visionModel,payload.usage?.prompt_tokens||0,payload.usage?.completion_tokens||0]);
+      await client.query(
+        "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'document.ocr_completed','ai','document',$3,$4::jsonb)",
+        [req.userId,req.params.id,req.params.documentId,JSON.stringify({model:ai.visionModel,characters:text.slice(0,500000).length})],
+      );
       await client.query("COMMIT");
     }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
     res.json({text:text.slice(0,500000),message:"Image text was transcribed by the configured vision model."});
@@ -919,8 +991,18 @@ app.post("/api/projects/:id/analyze", authenticate, aiLimiter, async (req: AuthR
     let analysis: unknown;
     try { analysis = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, "")); }
     catch { return res.status(502).json({ error: "AI returned an invalid structured response. Please retry." }); }
-    await query("UPDATE projects SET analysis=$3,updated_at=now() WHERE id=$1 AND user_id=$2", [req.params.id, req.userId, JSON.stringify(analysis)]);
-    await query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)", [req.userId, req.params.id, ai.model, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0]);
+    const client=pool?await pool.connect():null;
+    if(!client)throw new Error("Database is not configured.");
+    try{
+      await client.query("BEGIN");
+      await client.query("UPDATE projects SET analysis=$3,updated_at=now() WHERE id=$1 AND user_id=$2", [req.params.id, req.userId, JSON.stringify(analysis)]);
+      await client.query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)", [req.userId, req.params.id, ai.model, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0]);
+      await client.query(
+        "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'analysis.completed','ai','analysis',$2,$3::jsonb)",
+        [req.userId,req.params.id,JSON.stringify({model:ai.model,promptTokens:payload.usage?.prompt_tokens||0,completionTokens:payload.usage?.completion_tokens||0})],
+      );
+      await client.query("COMMIT");
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
     res.json({ analysis });
   } catch (error) { next(error); }
 });
@@ -965,6 +1047,10 @@ app.post("/api/projects/:id/workflow", authenticate, aiLimiter, async (req: Auth
       }
       await client.query("UPDATE projects SET updated_at=now() WHERE id=$1 AND user_id=$2",[req.params.id,req.userId]);
       await client.query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)",[req.userId,req.params.id,ai.model,payload.usage?.prompt_tokens||0,payload.usage?.completion_tokens||0]);
+      await client.query(
+        "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'workflow.generated','ai','workflow',$2,$3::jsonb)",
+        [req.userId,req.params.id,JSON.stringify({model:ai.model,stepCount:steps.length,promptTokens:payload.usage?.prompt_tokens||0,completionTokens:payload.usage?.completion_tokens||0})],
+      );
       await client.query("COMMIT");
       res.json({steps});
     } catch(error) { await client.query("ROLLBACK"); throw error; }
@@ -975,11 +1061,23 @@ app.patch("/api/projects/:id/steps/:stepId", authenticate, async (req:AuthReques
   try {
     const input=z.object({completed:z.boolean()}).parse(req.body);
     const result=await query(
-      "UPDATE workflow_steps SET completed=$4 WHERE id=$1 AND project_id=$2 AND user_id=$3 RETURNING id,title,completed",
+      `WITH updated AS (
+         UPDATE workflow_steps SET completed=$4
+         WHERE id=$1 AND project_id=$2 AND user_id=$3
+         RETURNING id,title,completed
+       ), project_update AS (
+         UPDATE projects SET updated_at=now() WHERE id=$2 AND user_id=$3 AND EXISTS(SELECT 1 FROM updated)
+         RETURNING id
+       ), evidence AS (
+         INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data)
+         SELECT $3,$2,'workflow.step_updated','user','workflow_step',id,jsonb_build_object('completed',completed)
+         FROM updated
+         RETURNING id
+       )
+       SELECT id,title,completed FROM updated`,
       [req.params.stepId,req.params.id,req.userId,input.completed],
     );
     if(!result.rowCount)return res.status(404).json({error:"Workflow step not found."});
-    await query("UPDATE projects SET updated_at=now() WHERE id=$1 AND user_id=$2",[req.params.id,req.userId]);
     res.json({step:result.rows[0]});
   } catch(error){next(error);}
 });
@@ -1019,8 +1117,21 @@ app.post("/api/projects/:id/steps/:stepId/verify",authenticate,aiLimiter,verific
     let result:unknown;
     try{result=z.object({status:z.enum(["passed","needs_review","failed"]),summary:z.string().max(3000),met:z.array(z.string()).max(30),unmet:z.array(z.string()).max(30),issues:z.array(z.string()).max(30),recommendation:z.string().max(3000)}).parse(JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g,"")));}
     catch{return res.status(502).json({error:"AI returned invalid verification data. The step was not marked complete."});}
-    await query("INSERT INTO verifications(user_id,project_id,step_id,image_name,result) VALUES($1,$2,$3,$4,$5)",[req.userId,req.params.id,req.params.stepId,fileName,JSON.stringify(result)]);
-    await query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)",[req.userId,req.params.id,ai.visionModel,payload.usage?.prompt_tokens||0,payload.usage?.completion_tokens||0]);
+    const client=pool?await pool.connect():null;
+    if(!client)throw new Error("Database is not configured.");
+    try{
+      await client.query("BEGIN");
+      const saved=await client.query(
+        "INSERT INTO verifications(user_id,project_id,step_id,image_name,result) VALUES($1,$2,$3,$4,$5) RETURNING id",
+        [req.userId,req.params.id,req.params.stepId,fileName,JSON.stringify(result)],
+      );
+      await client.query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)",[req.userId,req.params.id,ai.visionModel,payload.usage?.prompt_tokens||0,payload.usage?.completion_tokens||0]);
+      await client.query(
+        "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'screenshot.assessed','ai','screenshot_assessment',$3,$4::jsonb)",
+        [req.userId,req.params.id,saved.rows[0].id,JSON.stringify({stepId:req.params.stepId,imageName:fileName,status:(result as {status:string}).status,model:ai.visionModel})],
+      );
+      await client.query("COMMIT");
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
     res.json({verification:result,stepCompleted:false,message:"Verification saved. Review the evidence and mark the step complete yourself if appropriate."});
   }catch(error){next(error);}
 });

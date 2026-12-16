@@ -184,3 +184,29 @@ CREATE TABLE IF NOT EXISTS project_passport_revisions (
 );
 CREATE INDEX IF NOT EXISTS project_passports_owner_project ON project_passports(user_id,project_id);
 CREATE INDEX IF NOT EXISTS project_passport_revisions_timeline ON project_passport_revisions(passport_id,user_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS project_evidence_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  event_type text NOT NULL CHECK (event_type IN (
+    'project.created',
+    'document.uploaded',
+    'document.ocr_completed',
+    'map_layer.uploaded',
+    'map_layer.deleted',
+    'analysis.completed',
+    'workflow.generated',
+    'workflow.step_updated',
+    'screenshot.assessed',
+    'passport.created',
+    'passport.revised'
+  )),
+  actor_type text NOT NULL CHECK (actor_type IN ('user','ai','system')),
+  source_type text NOT NULL,
+  source_id uuid,
+  event_data jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(event_data) = 'object'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (project_id,user_id) REFERENCES projects(id,user_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS project_evidence_timeline ON project_evidence_events(project_id,user_id,created_at DESC);

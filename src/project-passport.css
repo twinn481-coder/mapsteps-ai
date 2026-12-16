@@ -231,6 +231,52 @@
   padding-top: 14px;
 }
 
+.passport-event-history {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.passport-event-history h5 {
+  margin: 0;
+  font-size: 10px;
+}
+
+.passport-event-history article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.passport-event-history article > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.passport-event-history article b {
+  font-size: 10px;
+}
+
+.passport-event-history article span,
+.passport-event-history article small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.passport-event-history article > small {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 640px) {
   .passport-heading {
     display: grid;

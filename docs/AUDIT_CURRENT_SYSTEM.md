@@ -31,7 +31,7 @@
 
 - **Mission Control:** no persistent mission entity/state machine, pause/resume/cancel, or live progress stream.
 - **Multi-agent / router / memory:** no orchestrator, task-based model selection, cost-aware fallback, or project memory summarization.
-- **Project Passport / Spatial Evidence:** Project Passport is now implemented as a versioned per-project record with separate owner-entered fields and system-observed evidence. Full processing-level provenance and independent validation capture are still incomplete.
+- **Project Passport / Spatial Evidence:** Project Passport is implemented as a versioned per-project record with separate owner-entered fields and system-observed evidence. An owner-scoped event timeline records project creation, uploads, AI analysis/workflow, step changes, screenshot assessments, and Passport revisions; pre-migration records are explicitly marked as system-observed baselines. Hash-chained tamper evidence, full processing parameters from actual GIS tools, and independent validation are still incomplete.
 - **Professional GIS tools:** no benchmark runner, print-layout editor, standards validator, or weighted scenario engine.
 - **Ecosystem:** no portfolio publishing, peer review, or source-attributed intelligence feed.
 - **Operations/security:** no malware scanning, durable object storage, distributed rate limiting, verified public hosting, or documented restore test.
@@ -51,5 +51,5 @@
 - **Phase 0 — Audit:** complete for the current stack and source inventory; findings recorded here.
 - **Phase 1 — Product foundation:** partially implemented. Responsive workspace, projects, account settings and GIS visual system exist; cockpit coverage, component boundaries and complete navigation remain in progress.
 - **Phase 2 — Project Passport:** first usable vertical slice implemented; see `010_project_passports.sql`, `src/project-passport.tsx`, owner-scoped API and PDF export. API, UI, revision, authorization and PDF tests pass. Public sharing and final-output artifact versioning remain unimplemented.
-- **Phase 3 — Spatial Evidence:** partially represented by observed file/layer/workflow/assessment records. Factual processing events, validation criteria and reproducibility capture remain future work.
+- **Phase 3 — Spatial Evidence:** first event-history slice implemented in migration `011_spatial_evidence_events.sql` and `GET /api/projects/:id/evidence`; events capture metadata, not source-file contents. Formal validation records, checksums, artifact versioning and reproducibility capture remain future work.
 - **Phases 4–6:** not started as complete modules. Implement only after each earlier module is tested.

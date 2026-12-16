@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Download, FileClock, Plus, Save, Trash2 } from "lucide-react";
+import { Download, FileClock, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { api, apiUrl, token } from "./api";
 import "./project-passport.css";
 
@@ -35,6 +35,7 @@ type Evidence = {
   mapLayers: Array<{ id: string; name: string; feature_count: number; created_at: string }>;
   workflowSteps: Array<{ id: string; title: string; software: string | null; position: number; completed: boolean; created_at: string }>;
   screenshotAssessments: Array<{ id: string; image_name: string; result: { status?: string; summary?: string }; created_at: string; step_title: string }>;
+  processingEvents: Array<{ id: string; event_type: string; actor_type: string; source_type: string; source_id: string | null; event_data: Record<string, unknown>; created_at: string }>;
   aiAnalysisRecorded: boolean;
   notice: string;
 };
@@ -95,6 +96,25 @@ const copy: Record<UiLanguage, Record<string, string>> = {
     historyError: "Could not load revision history.",
     urlHint: "Only enter a source link you have checked yourself.",
     optional: "Optional",
+    processingHistory: "Recorded processing history",
+    noEvents: "No processing events recorded yet.",
+    "project.created": "Project created",
+    "document.uploaded": "Project file uploaded",
+    "document.ocr_completed": "Image text extraction completed",
+    "map_layer.uploaded": "GeoJSON layer added",
+    "map_layer.deleted": "GeoJSON layer removed",
+    "analysis.completed": "AI assignment analysis completed",
+    "workflow.generated": "AI workflow generated",
+    "workflow.step_updated": "Workflow completion updated",
+    "screenshot.assessed": "Screenshot assessment recorded",
+    "passport.created": "Project Passport created",
+    "passport.revised": "Project Passport revised",
+    userActor: "User action",
+    aiActor: "AI action",
+    systemActor: "System action",
+    refreshRecords: "Refresh records",
+    refreshing: "Refreshing…",
+    refreshed: "Observed records refreshed.",
   },
   vi: {
     title: "Hộ chiếu dự án",
@@ -150,6 +170,25 @@ const copy: Record<UiLanguage, Record<string, string>> = {
     historyError: "Không tải được lịch sử phiên bản.",
     urlHint: "Chỉ nhập liên kết nguồn mà miu đã tự kiểm tra.",
     optional: "Không bắt buộc",
+    processingHistory: "Lịch sử xử lý đã ghi nhận",
+    noEvents: "Chưa có sự kiện xử lý nào.",
+    "project.created": "Đã tạo dự án",
+    "document.uploaded": "Đã tải tệp dự án lên",
+    "document.ocr_completed": "Đã hoàn tất trích xuất chữ từ ảnh",
+    "map_layer.uploaded": "Đã thêm lớp GeoJSON",
+    "map_layer.deleted": "Đã xóa lớp GeoJSON",
+    "analysis.completed": "Đã hoàn tất phân tích đề bài bằng AI",
+    "workflow.generated": "Đã tạo quy trình bằng AI",
+    "workflow.step_updated": "Đã cập nhật trạng thái bước quy trình",
+    "screenshot.assessed": "Đã ghi nhận đánh giá ảnh chụp",
+    "passport.created": "Đã tạo Hộ chiếu dự án",
+    "passport.revised": "Đã cập nhật Hộ chiếu dự án",
+    userActor: "Thao tác người dùng",
+    aiActor: "Thao tác AI",
+    systemActor: "Thao tác hệ thống",
+    refreshRecords: "Làm mới bản ghi",
+    refreshing: "Đang làm mới…",
+    refreshed: "Đã làm mới các bản ghi quan sát.",
   },
   "zh-TW": {
     title: "專案護照",
@@ -205,6 +244,25 @@ const copy: Record<UiLanguage, Record<string, string>> = {
     historyError: "無法載入版本歷史。",
     urlHint: "只輸入你已自行確認的來源連結。",
     optional: "選填",
+    processingHistory: "已記錄的處理歷史",
+    noEvents: "尚無處理事件紀錄。",
+    "project.created": "已建立專案",
+    "document.uploaded": "已上傳專案檔案",
+    "document.ocr_completed": "已完成影像文字擷取",
+    "map_layer.uploaded": "已新增 GeoJSON 圖層",
+    "map_layer.deleted": "已移除 GeoJSON 圖層",
+    "analysis.completed": "已完成 AI 作業分析",
+    "workflow.generated": "已產生 AI 工作流程",
+    "workflow.step_updated": "已更新工作流程完成狀態",
+    "screenshot.assessed": "已記錄螢幕截圖評估",
+    "passport.created": "已建立專案護照",
+    "passport.revised": "已修訂專案護照",
+    userActor: "使用者操作",
+    aiActor: "AI 操作",
+    systemActor: "系統操作",
+    refreshRecords: "重新整理紀錄",
+    refreshing: "重新整理中…",
+    refreshed: "已重新整理系統觀察紀錄。",
   },
 };
 
@@ -213,6 +271,11 @@ function blankSource(): DataSource {
 }
 function blankMethod(): ProcessingMethod {
   return { name: "", software: "", softwareVersion: "", parameters: "" };
+}
+function summarizeEvidenceEvent(data: Record<string, unknown>) {
+  return Object.entries(data)
+    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
+    .join(" · ");
 }
 
 export function ProjectPassport({ projectId, language }: { projectId: string; language: UiLanguage }) {
@@ -223,6 +286,7 @@ export function ProjectPassport({ projectId, language }: { projectId: string; la
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -283,6 +347,12 @@ export function ProjectPassport({ projectId, language }: { projectId: string; la
       });
       setPassport(result.passport);
       setNotice(t("saved"));
+      try {
+        const refreshed = await api<{ evidence: Evidence }>(`/projects/${projectId}/passport`);
+        setEvidence(refreshed.evidence);
+      } catch {
+        setError(t("historyError"));
+      }
       if (showHistory) await loadRevisions();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("saveError"));
@@ -298,6 +368,20 @@ export function ProjectPassport({ projectId, language }: { projectId: string; la
       setRevisions(result.revisions);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("historyError"));
+    }
+  }
+
+  async function refreshEvidence() {
+    setRefreshing(true);
+    setError("");
+    try {
+      const result = await api<{ evidence: Evidence }>(`/projects/${projectId}/passport`);
+      setEvidence(result.evidence);
+      setNotice(t("refreshed"));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("loadError"));
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -430,7 +514,13 @@ export function ProjectPassport({ projectId, language }: { projectId: string; la
       </form>
 
       <div className="passport-evidence">
-        <div className="passport-block-title"><h4>{t("observed")}</h4><span className="passport-badge">{t("notVerified")}</span></div>
+        <div className="passport-block-title">
+          <h4>{t("observed")}</h4>
+          <div className="passport-actions">
+            <button type="button" className="secondary-button" disabled={refreshing} onClick={refreshEvidence}><RefreshCw size={13}/>{refreshing ? t("refreshing") : t("refreshRecords")}</button>
+            <span className="passport-badge">{t("notVerified")}</span>
+          </div>
+        </div>
         {evidence && <p className="passport-muted">{evidence.notice}</p>}
         {evidence && (
           <div className="passport-evidence-grid">
@@ -442,6 +532,16 @@ export function ProjectPassport({ projectId, language }: { projectId: string; la
             <article><b>{t("analysis")}</b><span>{evidence.aiAnalysisRecorded ? t("recorded") : "—"}</span></article>
           </div>
         )}
+        {evidence && <div className="passport-event-history">
+          <h5>{t("processingHistory")}</h5>
+          {!evidence.processingEvents.length ? <p className="passport-muted">{t("noEvents")}</p> : evidence.processingEvents.map((event) => (
+            <article key={event.id}>
+              <div><b>{t(event.event_type)}</b><small>{new Date(event.created_at).toLocaleString(language === "vi" ? "vi-VN" : language === "zh-TW" ? "zh-TW" : "en-GB")}</small></div>
+              <span>{t(event.actor_type === "ai" ? "aiActor" : event.actor_type === "system" ? "systemActor" : "userActor")}</span>
+              {Object.keys(event.event_data || {}).length > 0 && <small>{summarizeEvidenceEvent(event.event_data)}</small>}
+            </article>
+          ))}
+        </div>}
       </div>
 
       {showHistory && <div className="passport-history">

@@ -82,7 +82,7 @@ The API limits sign-in traffic (`30` requests per `15` minutes per IP) and gener
 5–8. Analysis, detailed workflow, progress persistence and contextual chat implemented behind an OpenAI-compatible server-side provider adapter; live AI calls are not verified until provider credentials are configured.
 9. Server-generated project PDF and desktop/mobile/API/database tests implemented; PDF/passport export paths have E2E coverage.
 10. Docker single-host deployment baseline — added; API now applies schema migrations before startup.
-11. Project Passport — owner-scoped fields, observed evidence, immutable revision snapshots and PDF export implemented; public sharing and independent GIS validation remain future work.
+11. Project Passport — owner-scoped fields, observed evidence, versioned revision snapshots and PDF export implemented; public sharing and independent GIS validation remain future work.
 
 ## Production status
 
@@ -90,7 +90,7 @@ Each project has a real map: upload GeoJSON layers (`POST /api/projects/:id/laye
 
 ### Project Passport
 
-Projects receive a Passport record when created. It stores an owner-entered objective, data-source details, CRS, processing methods and parameters, technical notes, limitations, and reproducibility notes. Edits are versioned in `project_passport_revisions`; the workspace shows current project files, GeoJSON layers, workflow completion marks and screenshot assessments as **records observed in MAPSTEPS**, not independent GIS validation.
+Projects receive a Passport record when created. It stores an owner-entered objective, data-source details, CRS, processing methods and parameters, technical notes, limitations, and reproducibility notes. Edits are versioned in `project_passport_revisions`; the workspace shows current project files, GeoJSON layers, workflow completion marks, screenshot assessments and an event timeline as **records observed in MAPSTEPS**, not independent GIS validation.
 
 Authenticated endpoints:
 
@@ -98,7 +98,8 @@ Authenticated endpoints:
 - `PUT /api/projects/:id/passport` — validate and save a new revision.
 - `GET /api/projects/:id/passport/revisions` — latest 50 owner-scoped revisions.
 - `GET /api/projects/:id/passport.pdf` — downloadable Passport PDF.
+- `GET /api/projects/:id/evidence` — owner-scoped event history (maximum 500).
 
 Migration `010_project_passports.sql` creates the tables and seeds Passport drafts for existing projects from their recorded brief. Docker Compose applies migrations before API startup; for a manually managed database run `npm run db:migrate`. A user-entered source URL, CRS, algorithm or parameter is never marked independently verified by the system.
 
-Not production-ready. Virus scanning, scanned-PDF OCR/background jobs, built-in trusted-source ingestion and admin controls remain incomplete. The private knowledge base supports account-scoped upload, full-text search and retrieval in that user's project chat; uploaded knowledge documents must be text-extractable for indexing. Password reset is implemented but requires SMTP settings to deliver links. Session revocation is implemented on logout and password reset. OCR calls a configured vision provider only after an explicit button press and only for PNG/JPEG. PDF export is generated on the server (`GET /api/projects/:id/report.pdf`) with the assignment brief, analysis, workflow steps and latest screenshot-check results; it needs a Unicode TTF font for Vietnamese or Chinese text (`PDF_FONT_PATH`, defaults to Windows Arial). Uploaded files use a persistent local Docker volume; configure private durable storage and malware scanning before accepting sensitive data. Live AI calls were verified on the owner's OpenAI account (chat, analysis, workflow and screenshot check); public HTTPS deployment has not been verified.
+Not production-ready. Virus scanning, scanned-PDF OCR/background jobs, built-in trusted-source ingestion and admin controls remain incomplete. A Render deployment blueprint exists, but no public application service has been provisioned; the app is not yet available at a public production URL. Public hosting requires a reviewed hosting account and paid persistent storage—free ephemeral hosting risks losing user uploads/data. The private knowledge base supports account-scoped upload, full-text search and retrieval in that user's project chat; uploaded knowledge documents must be text-extractable for indexing. Password reset is implemented but requires SMTP settings to deliver links. Session revocation is implemented on logout and password reset. OCR calls a configured vision provider only after an explicit button press and only for PNG/JPEG. PDF export is generated on the server (`GET /api/projects/:id/report.pdf`) with the assignment brief, analysis, workflow steps and latest screenshot-check results; it needs a Unicode TTF font for Vietnamese or Chinese text (`PDF_FONT_PATH`, defaults to Windows Arial). Uploaded files use persistent local storage in the Docker/Render templates; configure private durable backups and malware scanning before accepting sensitive data. Live AI calls were verified on the owner's OpenAI account (chat, analysis, workflow and screenshot check); public HTTPS deployment has not been verified.

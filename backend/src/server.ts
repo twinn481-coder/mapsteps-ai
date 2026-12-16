@@ -107,6 +107,14 @@ function providerErrorDetail(status:number,raw:string){
   try{const parsed=JSON.parse(raw) as {error?:{message?:string;code?:string}};detail=parsed.error?.message||parsed.error?.code||detail;}catch{}
   return `AI provider rejected the request (HTTP ${status}): ${detail}`;
 }
+function aiLanguageCode(code?:string){
+  switch((code||"vi").trim().toLowerCase()){
+    case "en": case "english": return "en";
+    case "zh-tw": return "zh-TW";
+    case "zh-cn": return "zh-CN";
+    default: return "vi";
+  }
+}
 function aiLanguageName(code?:string){
   switch((code||"vi").trim().toLowerCase()){
     case "en": case "english": return "English";
@@ -507,12 +515,12 @@ app.post("/api/projects", authenticate, async (req: AuthRequest, res, next) => {
 });
 app.get("/api/projects/:id", authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const project = await query("SELECT id,title,description,software,language,status,analysis,created_at,updated_at FROM projects WHERE id=$1 AND user_id=$2", [req.params.id, req.userId]);
+    const project = await query("SELECT id,title,description,software,language,status,analysis,analysis_language,workflow_language,created_at,updated_at FROM projects WHERE id=$1 AND user_id=$2", [req.params.id, req.userId]);
     if (!project.rowCount) return res.status(404).json({ error: "Project not found." });
     const [documents, steps, messages] = await Promise.all([
       query("SELECT id,original_name,mime_type,size_bytes,extracted_text,processing_status,created_at FROM documents WHERE project_id=$1 AND user_id=$2 ORDER BY created_at", [req.params.id, req.userId]),
       query("SELECT s.id,s.title,s.description,s.software,s.position,s.details,s.completed,s.created_at,(SELECT jsonb_build_object('result',v.result,'createdAt',v.created_at,'imageName',v.image_name) FROM verifications v WHERE v.step_id=s.id AND v.user_id=s.user_id AND v.project_id=s.project_id ORDER BY v.created_at DESC LIMIT 1) AS latest_verification FROM workflow_steps s WHERE s.project_id=$1 AND s.user_id=$2 ORDER BY s.position", [req.params.id, req.userId]),
-      query("SELECT id,role,content,created_at FROM messages WHERE project_id=$1 AND user_id=$2 ORDER BY created_at", [req.params.id, req.userId]),
+      query("SELECT id,role,content,language,created_at FROM messages WHERE project_id=$1 AND user_id=$2 ORDER BY created_at", [req.params.id, req.userId]),
     ]);
     res.json({ project: project.rows[0], documents: documents.rows, steps: steps.rows, messages: messages.rows });
   } catch (error) { next(error); }
@@ -1116,7 +1124,7 @@ app.post("/api/projects/:id/analyze", authenticate, aiLimiter, async (req: AuthR
     if(!client)throw new Error("Database is not configured.");
     try{
       await client.query("BEGIN");
-      await client.query("UPDATE projects SET analysis=$3,updated_at=now() WHERE id=$1 AND user_id=$2", [req.params.id, req.userId, JSON.stringify(analysis)]);
+      await client.query("UPDATE projects SET analysis=$3,analysis_language=$4,updated_at=now() WHERE id=$1 AND user_id=$2", [req.params.id, req.userId, JSON.stringify(analysis), aiLanguageCode(req.body.language)]);
       await client.query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)", [req.userId, req.params.id, ai.model, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0]);
       await client.query(
         "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'analysis.completed','ai','analysis',$2,$3::jsonb)",
@@ -1130,12 +1138,14 @@ app.post("/api/projects/:id/analyze", authenticate, aiLimiter, async (req: AuthR
 
 app.post("/api/projects/:id/workflow", authenticate, aiLimiter, async (req: AuthRequest, res, next) => {
   try {
-    const project = await query<{ id:string;title:string;description:string;software:string;analysis:unknown }>(
-      "SELECT id,title,description,software,analysis FROM projects WHERE id=$1 AND user_id=$2", [req.params.id,req.userId],
+    const requestedLanguage=aiLanguageCode(req.body.language);
+    const project = await query<{ id:string;title:string;description:string;software:string;analysis:unknown;analysis_language:string|null }>(
+      "SELECT id,title,description,software,analysis,analysis_language FROM projects WHERE id=$1 AND user_id=$2", [req.params.id,req.userId],
     );
     if (!project.rowCount) return res.status(404).json({error:"Project not found."});
     if(!await withinAiBudget(req.userId!,res))return;
     if (!project.rows[0].analysis) return res.status(409).json({error:"Analyze the assignment before generating its workflow."});
+    if(project.rows[0].analysis_language!==requestedLanguage) return res.status(409).json({error:"The saved analysis is in another language. Regenerate the analysis in the selected language before creating the workflow."});
     const ai=await resolveAiConfig(req.userId!);
     const missingVars=aiMissingVars(ai); if(missingVars.length) return res.status(503).json({error:`AI provider is not configured. Missing: ${missingVars.join(", ")}.`,missing:missingVars});
     const response = await fetch(`${ai.baseUrl.replace(/\/$/,"")}/chat/completions`,{
@@ -1166,7 +1176,7 @@ app.post("/api/projects/:id/workflow", authenticate, aiLimiter, async (req: Auth
         );
         steps.push(saved.rows[0]);
       }
-      await client.query("UPDATE projects SET updated_at=now() WHERE id=$1 AND user_id=$2",[req.params.id,req.userId]);
+      await client.query("UPDATE projects SET workflow_language=$3,updated_at=now() WHERE id=$1 AND user_id=$2",[req.params.id,req.userId,aiLanguageCode(req.body.language)]);
       await client.query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)",[req.userId,req.params.id,ai.model,payload.usage?.prompt_tokens||0,payload.usage?.completion_tokens||0]);
       await client.query(
         "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'workflow.generated','ai','workflow',$2,$3::jsonb)",
@@ -1265,7 +1275,7 @@ app.post("/api/projects/:id/chat", authenticate, aiLimiter, async (req:AuthReque
     const ai=await resolveAiConfig(req.userId!);
     const missingVars=aiMissingVars(ai);if(missingVars.length)return res.status(503).json({error:`AI provider is not configured. Missing: ${missingVars.join(", ")}.`,missing:missingVars});
     const [history,docs,steps,relevantChunks]=await Promise.all([
-      query<{role:string;content:string}>("SELECT role,content FROM messages WHERE project_id=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 12",[req.params.id,req.userId]),
+      query<{role:string;content:string}>("SELECT role,content FROM messages WHERE project_id=$1 AND user_id=$2 AND language=$3 ORDER BY created_at DESC LIMIT 12",[req.params.id,req.userId,aiLanguageCode(input.language)]),
       query<{original_name:string;processing_status:string}>("SELECT original_name,processing_status FROM documents WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",[req.params.id,req.userId]),
       query("SELECT title,description,completed,position FROM workflow_steps WHERE project_id=$1 AND user_id=$2 ORDER BY position",[req.params.id,req.userId]),
       query<{original_name:string;chunk_index:number;content:string}>(
@@ -1296,7 +1306,7 @@ app.post("/api/projects/:id/chat", authenticate, aiLimiter, async (req:AuthReque
     const client=pool?await pool.connect():null;if(!client)throw new Error("Database is not configured.");
     try{
       await client.query("BEGIN");
-      await client.query("INSERT INTO messages(user_id,project_id,role,content) VALUES($1,$2,'user',$3),($1,$2,'assistant',$4)",[req.userId,req.params.id,input.message,answer]);
+      await client.query("INSERT INTO messages(user_id,project_id,role,content,language) VALUES($1,$2,'user',$3,$5),($1,$2,'assistant',$4,$5)",[req.userId,req.params.id,input.message,answer,aiLanguageCode(input.language)]);
       await client.query("INSERT INTO ai_usage(user_id,project_id,model,prompt_tokens,completion_tokens) VALUES($1,$2,$3,$4,$5)",[req.userId,req.params.id,ai.model,payload.usage?.prompt_tokens||0,payload.usage?.completion_tokens||0]);
       await client.query("UPDATE projects SET updated_at=now() WHERE id=$1 AND user_id=$2",[req.params.id,req.userId]);
       await client.query("COMMIT");

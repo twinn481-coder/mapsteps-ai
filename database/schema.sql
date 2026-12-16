@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS projects (
   language text NOT NULL DEFAULT 'vi',
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
   analysis jsonb,
+  analysis_language text,
+  workflow_language text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (id, user_id)
@@ -102,6 +104,7 @@ CREATE TABLE IF NOT EXISTS messages (
   project_id uuid NOT NULL,
   role text NOT NULL CHECK (role IN ('user','assistant')),
   content text NOT NULL,
+  language text,
   created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (project_id,user_id) REFERENCES projects(id,user_id) ON DELETE CASCADE
 );

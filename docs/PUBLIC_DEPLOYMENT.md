@@ -1,5 +1,12 @@
 # Public deployment
 
+## GitHub Pages preview
+
+The public, read-only frontend preview is deployed from `dist` by the GitHub Actions workflow:
+<https://twinn481-coder.github.io/mapsteps-ai/>.
+
+This preview does not have an API or database. It intentionally hides sign-in, project creation, upload, and AI actions rather than simulating them. Use it to view the interface only.
+
 ## Render Blueprint
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/twinn481-coder/mapsteps-ai)

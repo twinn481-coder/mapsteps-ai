@@ -26,6 +26,10 @@ Use `npm.cmd` in PowerShell if script execution policy blocks `npm.ps1`.
 
 The API applies the base schema and numbered migrations before accepting requests. This remains a single-host deployment baseline, not a complete public production launch: put it behind HTTPS, keep `.env` private, restrict host access, test backups/restores, and arrange durable private file storage and malware scanning before accepting sensitive uploads. Use a URL-safe database password (letters, numbers, hyphens and underscores) for the Compose-generated connection URL.
 
+## Public website
+
+GitHub Pages hosts a **read-only interface preview** at <https://twinn481-coder.github.io/mapsteps-ai/>. It has no API/database, and sign-in, project creation, file upload, and AI actions are intentionally unavailable. The full-stack Render blueprint is separate and has not been provisioned.
+
 ## Repository layout
 
 - `src/`: React + TypeScript frontend

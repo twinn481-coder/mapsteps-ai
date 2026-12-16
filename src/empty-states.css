@@ -48,6 +48,9 @@
 .usage-track i{height:100%;display:block;background:var(--lime)}
 .usage-percent{font:9px 'DM Mono',monospace;color:#c4d997}
 .library-page{padding:5px 0 30px}.library-page h1{margin:11px 0 7px}.library-page>.subtitle{max-width:660px;line-height:1.6}
+.static-preview-banner{display:grid;gap:4px;margin:0 0 16px;padding:12px 14px;border:1px solid #816c34;border-radius:8px;background:color-mix(in srgb,#8a7130 12%,var(--panel));color:var(--text);font-size:11px;line-height:1.5}
+.static-preview-banner b{font:600 10px 'DM Mono',monospace;color:#e8cf84;text-transform:uppercase;letter-spacing:.6px}
+.static-preview-banner span{color:var(--muted)}
 .library-search,.project-search{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:0 11px;color:var(--muted)}
 .library-search{margin:22px 0 26px;max-width:430px;height:39px}.project-search{height:32px}
 .library-search input,.project-search input{min-width:0;flex:1;border:0;outline:0;background:transparent;color:var(--text);font:11px 'DM Sans',sans-serif}

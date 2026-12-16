@@ -1,8 +1,12 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:4000/api";
-export function token() { return localStorage.getItem("mapsteps_token"); }
+export const isStaticPreview = import.meta.env.VITE_STATIC_PREVIEW === "true";
+export function token() { return isStaticPreview ? null : localStorage.getItem("mapsteps_token"); }
 export function apiUrl(path: string) { return `${API_BASE}${path}`; }
 export function clearToken() { localStorage.removeItem("mapsteps_token"); }
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (isStaticPreview) {
+    throw new Error("This is a read-only GitHub Pages preview. Accounts, project data, file uploads and AI require the hosted API.");
+  }
   const headers = new Headers(options.headers);
   if (token()) headers.set("authorization", `Bearer ${token()}`);
   if (options.body && !(options.body instanceof FormData)) headers.set("content-type", "application/json");

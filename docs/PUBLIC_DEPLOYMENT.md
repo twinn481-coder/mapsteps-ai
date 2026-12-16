@@ -2,6 +2,8 @@
 
 ## Render Blueprint
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/twinn481-coder/mapsteps-ai)
+
 `render.yaml` provisions a single public full-stack service, PostgreSQL, generated JWT/encryption secrets, and a persistent upload disk. The full-stack Docker image serves the React app and `/api` from the same origin; the API applies schema migrations before listening. The Blueprint starts with document and screenshot uploads disabled until malware scanning is configured; project text, Passport records and validated GeoJSON layers remain available.
 
 The Blueprint uses paid compute and persistent storage so uploaded files and account data are not put on an ephemeral free filesystem. **Do not deploy it without reviewing Render's current charges.** Render's free web filesystem is ephemeral and its free PostgreSQL expires; that configuration is unsuitable for MAPSTEPS user data.

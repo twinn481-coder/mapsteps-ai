@@ -31,8 +31,8 @@ type Passport = {
 };
 type Evidence = {
   project: { id: string; title: string; software: string; created_at: string; updated_at: string };
-  documents: Array<{ id: string; original_name: string; mime_type: string; size_bytes: number | string; processing_status: string; created_at: string }>;
-  mapLayers: Array<{ id: string; name: string; feature_count: number; created_at: string }>;
+  documents: Array<{ id: string; original_name: string; mime_type: string; size_bytes: number | string; content_sha256: string | null; processing_status: string; created_at: string }>;
+  mapLayers: Array<{ id: string; name: string; feature_count: number; content_sha256: string | null; created_at: string }>;
   workflowSteps: Array<{ id: string; title: string; software: string | null; position: number; completed: boolean; created_at: string }>;
   screenshotAssessments: Array<{ id: string; image_name: string; result: { status?: string; summary?: string }; created_at: string; step_title: string }>;
   processingEvents: Array<{ id: string; event_type: string; actor_type: string; source_type: string; source_id: string | null; event_data: Record<string, unknown>; created_at: string }>;
@@ -525,8 +525,8 @@ export function ProjectPassport({ projectId, language }: { projectId: string; la
         {evidence && (
           <div className="passport-evidence-grid">
             <article><b>{t("projectRecord")}</b><span>{evidence.project.title} · {evidence.project.software || "—"}</span><small>{new Date(evidence.project.created_at).toLocaleDateString()}</small></article>
-            <article><b>{t("uploadedFiles")}</b><span>{evidence.documents.length}</span>{evidence.documents.length ? evidence.documents.map((item) => <small key={item.id}>{item.original_name} · {item.processing_status}</small>) : <small>{t("noFiles")}</small>}</article>
-            <article><b>{t("mapLayers")}</b><span>{evidence.mapLayers.length}</span>{evidence.mapLayers.length ? evidence.mapLayers.map((item) => <small key={item.id}>{item.name} · {item.feature_count} features</small>) : <small>{t("noLayers")}</small>}</article>
+            <article><b>{t("uploadedFiles")}</b><span>{evidence.documents.length}</span>{evidence.documents.length ? evidence.documents.map((item) => <small key={item.id}>{item.original_name} · {item.processing_status}{item.content_sha256?` · SHA-256 ${item.content_sha256}`:" · hash not recorded"}</small>) : <small>{t("noFiles")}</small>}</article>
+            <article><b>{t("mapLayers")}</b><span>{evidence.mapLayers.length}</span>{evidence.mapLayers.length ? evidence.mapLayers.map((item) => <small key={item.id}>{item.name} · {item.feature_count} features{item.content_sha256?` · SHA-256 ${item.content_sha256}`:" · hash not recorded"}</small>) : <small>{t("noLayers")}</small>}</article>
             <article><b>{t("workflow")}</b><span>{evidence.workflowSteps.length}</span>{evidence.workflowSteps.length ? evidence.workflowSteps.map((item) => <small key={item.id}>{item.position + 1}. {item.title} · {item.completed ? t("markedDone") : t("notDone")}</small>) : <small>{t("noWorkflow")}</small>}</article>
             <article><b>{t("assessments")}</b><span>{evidence.screenshotAssessments.length}</span>{evidence.screenshotAssessments.length ? evidence.screenshotAssessments.map((item) => <small key={item.id}>{item.step_title} · {item.result?.status || t("recorded")}</small>) : <small>{t("noAssessments")}</small>}</article>
             <article><b>{t("analysis")}</b><span>{evidence.aiAnalysisRecorded ? t("recorded") : "—"}</span></article>

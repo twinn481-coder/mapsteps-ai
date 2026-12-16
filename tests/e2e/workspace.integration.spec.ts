@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 test.skip(!process.env.MAPSTEPS_E2E_DB_API, "Requires a configured API and PostgreSQL database.");
 
@@ -88,9 +88,12 @@ test("project map shows an uploaded GeoJSON layer and removes test accounts afte
     expect(project).toBeTruthy();
     const evidence=await request.get(`http://localhost:4000/api/projects/${project.id}/evidence`,{headers:{authorization:`Bearer ${token}`}});
     expect(evidence.ok()).toBeTruthy();
-    const eventTypes=(await evidence.json()).events.map((event:{event_type:string})=>event.event_type);
+    const mapEvents=(await evidence.json()).events as Array<{event_type:string;event_data:Record<string,unknown>}>;
+    const eventTypes=mapEvents.map((event)=>event.event_type);
     expect(eventTypes).toContain("map_layer.uploaded");
     expect(eventTypes).toContain("map_layer.deleted");
+    const uploadedEvent=mapEvents.find((event)=>event.event_type==="map_layer.uploaded");
+    expect(uploadedEvent?.event_data.contentSha256).toBe(createHash("sha256").update(JSON.stringify(geojson)).digest("hex"));
   }finally{
     token=token||await page.evaluate(()=>localStorage.getItem("mapsteps_token")).catch(()=>null);
     if(token)await request.delete("http://localhost:4000/api/auth/me",{headers:{authorization:`Bearer ${token}`}}).catch(()=>undefined);
@@ -125,6 +128,15 @@ test("Project Passport is created, owner-scoped, versioned and exported as a PDF
     expect(initialBody.evidence.processingEvents.map((event: { event_type: string }) => event.event_type)).toContain("project.created");
     expect(initialBody.evidence.processingEvents.map((event: { event_type: string }) => event.event_type)).toContain("passport.created");
 
+    const sourceBytes = Buffer.from("Observed source bytes for SHA-256 provenance.");
+    const upload = await request.post(`http://localhost:4000/api/projects/${projectId}/documents`, {
+      headers: ownerHeaders,
+      multipart: { files: { name: "source-record.txt", mimeType: "text/plain", buffer: sourceBytes } },
+    });
+    expect(upload.status()).toBe(201);
+    const uploadedDocument = (await upload.json()).documents[0];
+    expect(uploadedDocument.content_sha256).toBe(createHash("sha256").update(sourceBytes).digest("hex"));
+
     const saved = await request.put(`http://localhost:4000/api/projects/${projectId}/passport`, {
       headers: ownerHeaders,
       data: {
@@ -141,7 +153,6 @@ test("Project Passport is created, owner-scoped, versioned and exported as a PDF
     const savedPassport = (await saved.json()).passport;
     expect(savedPassport.version).toBe(2);
     expect(savedPassport.dataSources[0].datasetName).toBe("Landsat 8 scene");
-
     const revisionsResponse = await request.get(`http://localhost:4000/api/projects/${projectId}/passport/revisions`, { headers: ownerHeaders });
     expect(revisionsResponse.ok()).toBeTruthy();
     const revisions = (await revisionsResponse.json()).revisions;
@@ -150,6 +161,7 @@ test("Project Passport is created, owner-scoped, versioned and exported as a PDF
     expect(evidenceResponse.ok()).toBeTruthy();
     const evidenceEvents = (await evidenceResponse.json()).events as Array<{ event_type: string; event_data: Record<string, unknown> }>;
     expect(evidenceEvents.some((event) => event.event_type === "passport.revised" && event.event_data.version === 2)).toBeTruthy();
+    expect(evidenceEvents.some((event) => event.event_type === "document.uploaded" && event.event_data.contentSha256 === uploadedDocument.content_sha256)).toBeTruthy();
 
     const otherSignup = await request.post("http://localhost:4000/api/auth/register", {
       data: { name: "Other owner", email: `passport-other-${randomUUID()}@example.test`, password: "SecurePassportPassword123!" },

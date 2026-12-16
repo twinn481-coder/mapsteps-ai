@@ -477,11 +477,11 @@ app.get("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res
         [req.params.id,req.userId],
       ),
       query(
-        "SELECT id,original_name,mime_type,size_bytes,processing_status,created_at FROM documents WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+        "SELECT id,original_name,mime_type,size_bytes,content_sha256,processing_status,created_at FROM documents WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
         [req.params.id,req.userId],
       ),
       query(
-        "SELECT id,name,feature_count,created_at FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+        "SELECT id,name,feature_count,content_sha256,created_at FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
         [req.params.id,req.userId],
       ),
       query(
@@ -636,12 +636,12 @@ app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest,
         "SELECT id,objective,data_sources AS \"dataSources\",coordinate_reference_system AS \"coordinateReferenceSystem\",processing_methods AS \"processingMethods\",technical_notes AS \"technicalNotes\",limitations,reproducibility_notes AS \"reproducibilityNotes\",version,updated_at FROM project_passports WHERE project_id=$1 AND user_id=$2",
         [req.params.id,req.userId],
       ),
-      query<{original_name:string;mime_type:string;size_bytes:string;processing_status:string;created_at:string}>(
-        "SELECT original_name,mime_type,size_bytes,processing_status,created_at FROM documents WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+      query<{original_name:string;mime_type:string;size_bytes:string;content_sha256:string|null;processing_status:string;created_at:string}>(
+        "SELECT original_name,mime_type,size_bytes,content_sha256,processing_status,created_at FROM documents WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
         [req.params.id,req.userId],
       ),
-      query<{name:string;feature_count:number;created_at:string}>(
-        "SELECT name,feature_count,created_at FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+      query<{name:string;feature_count:number;content_sha256:string|null;created_at:string}>(
+        "SELECT name,feature_count,content_sha256,created_at FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
         [req.params.id,req.userId],
       ),
       query<{title:string;software:string|null;position:number;completed:boolean;created_at:string}>(
@@ -691,8 +691,8 @@ app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest,
     methods.forEach((method:any,index:number)=>{bold(9);doc.text(`${index+1}. ${method.name}`);line("Software",method.software);line("Software version",method.softwareVersion);line("Parameters",method.parameters);});
     if(steps.rows.length){doc.moveDown(0.2);bold(9);doc.text("Workflow steps observed in MAPSTEPS");steps.rows.forEach((step,index)=>line(`${index+1}. ${step.title}`,`${step.completed?"marked complete by user":"not marked complete"}${step.software?` · ${step.software}`:""}`));}
     section("6. Recorded project data");
-    line("Uploaded documents",documents.rows.length);documents.rows.forEach((item)=>line(item.original_name,`${item.mime_type} · ${item.processing_status} · ${item.size_bytes} bytes`));
-    line("GeoJSON layers stored",layers.rows.length);layers.rows.forEach((layer)=>line(layer.name,`${layer.feature_count} features · GeoJSON`));
+    line("Uploaded documents",documents.rows.length);documents.rows.forEach((item)=>{line(item.original_name,`${item.mime_type} · ${item.processing_status} · ${item.size_bytes} bytes`);if(item.content_sha256)line("  SHA-256",item.content_sha256);});
+    line("GeoJSON layers stored",layers.rows.length);layers.rows.forEach((layer)=>{line(layer.name,`${layer.feature_count} features · GeoJSON`);if(layer.content_sha256)line("  Accepted GeoJSON payload SHA-256",layer.content_sha256);});
     line("AI assignment analysis stored",p.has_analysis ? "Recorded in project" : "No AI assignment analysis record");
     section("7. Recorded processing history");
     if(!events.rows.length)doc.text("No processing events are recorded.");
@@ -724,7 +724,7 @@ app.get("/api/projects/:id/layers", authenticate, async (req: AuthRequest, res, 
   try {
     const owned = await query("SELECT id FROM projects WHERE id=$1 AND user_id=$2", [req.params.id, req.userId]);
     if (!owned.rowCount) return res.status(404).json({ error: "Project not found." });
-    const result = await query("SELECT id,name,feature_count,created_at,geojson FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at", [req.params.id, req.userId]);
+    const result = await query("SELECT id,name,feature_count,content_sha256,created_at,geojson FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at", [req.params.id, req.userId]);
     res.json({ layers: result.rows });
   } catch (error) { next(error); }
 });
@@ -735,20 +735,21 @@ app.post("/api/projects/:id/layers", authenticate, async (req: AuthRequest, res,
     const input = layerSchema.parse(req.body);
     const serialized = JSON.stringify(input.geojson);
     if (serialized.length > 7 * 1024 * 1024) return res.status(413).json({ error: "The map file is larger than 7 MB." });
+    const contentSha256=createHash("sha256").update(serialized).digest("hex");
     const result = await query(
       `WITH inserted AS (
-         INSERT INTO project_layers(user_id,project_id,name,geojson,feature_count)
-         VALUES($1,$2,$3,$4,$5)
-         RETURNING id,name,feature_count,created_at,geojson
+         INSERT INTO project_layers(user_id,project_id,name,geojson,feature_count,content_sha256)
+         VALUES($1,$2,$3,$4,$5,$6)
+         RETURNING id,name,feature_count,content_sha256,created_at,geojson
        ), evidence AS (
          INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data)
          SELECT $1,$2,'map_layer.uploaded','user','project_layer',id,
-                jsonb_build_object('name',name,'featureCount',feature_count)
+                jsonb_build_object('name',name,'featureCount',feature_count,'contentSha256',content_sha256)
          FROM inserted
          RETURNING id
        )
        SELECT * FROM inserted`,
-      [req.userId, req.params.id, input.name, serialized, input.geojson.features.length],
+      [req.userId, req.params.id, input.name, serialized, input.geojson.features.length,contentSha256],
     );
     res.status(201).json({ layer: result.rows[0] });
   } catch (error) { next(error); }
@@ -879,18 +880,19 @@ app.post("/api/projects/:id/documents", authenticate, upload.array("files", 10),
       const id = randomUUID();
       const storageKey = `${id}${path.extname(file.originalname).toLowerCase().slice(0, 12)}`;
       const safeName = path.basename(file.originalname).replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 180);
+      const contentSha256=createHash("sha256").update(file.buffer).digest("hex");
       await writeFile(path.join(uploadDir, storageKey), file.buffer, { flag: "wx", mode: 0o600 });
       try {
         const extractedText = await extractDocumentText(file);
         const status = extractedText ? "completed" : "pending";
         const result = await query(
-          "INSERT INTO documents(id,user_id,project_id,original_name,storage_key,mime_type,size_bytes,extracted_text,processing_status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,original_name,mime_type,size_bytes,processing_status,created_at",
-          [id, req.userId, req.params.id, safeName, storageKey, file.mimetype, file.size, extractedText, status],
+          "INSERT INTO documents(id,user_id,project_id,original_name,storage_key,mime_type,size_bytes,content_sha256,extracted_text,processing_status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,original_name,mime_type,size_bytes,content_sha256,processing_status,created_at",
+          [id, req.userId, req.params.id, safeName, storageKey, file.mimetype, file.size, contentSha256, extractedText, status],
         );
         if(extractedText)await indexDocument(req.userId!,String(req.params.id),id,extractedText);
         await query(
           "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'document.uploaded','user','document',$3,$4::jsonb)",
-          [req.userId,req.params.id,id,JSON.stringify({name:safeName,mimeType:file.mimetype,sizeBytes:file.size,extractionStatus:status})],
+          [req.userId,req.params.id,id,JSON.stringify({name:safeName,mimeType:file.mimetype,sizeBytes:file.size,contentSha256,extractionStatus:status})],
         );
         saved.push(result.rows[0]);
       } catch (error) {

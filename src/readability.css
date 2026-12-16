@@ -61,6 +61,13 @@ h1 { font-size: 33px; line-height: 1.16; letter-spacing: -0.8px; margin: 11px 0 
 .hero-copy p { font-size: 14.5px; line-height: 1.6; }
 .hero-button { font-size: 13px; padding: 10px 15px; }
 .hero-foot { font-size: 10.5px; }
+/* Reserve space for the hero footer so the CTA button never overlaps it. */
+.gis-hero.hero-card { height: auto; min-height: 332px; padding-bottom: 66px; }
+.gis-hero .hero-foot { bottom: 18px; }
+@media (max-width: 640px) {
+  .gis-hero.hero-card { min-height: 0; height: auto; padding: 24px 22px 74px; }
+  .gis-hero .hero-foot { left: 22px; right: 22px; font-size: 9px; }
+}
 .project-card h3 { font-size: 16px; line-height: 1.35; }
 .project-app { font-size: 11px; }
 .project-date { font-size: 12px; }

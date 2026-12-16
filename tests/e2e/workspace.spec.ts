@@ -49,21 +49,20 @@ test("software and knowledge reference pages disclose source scope", async ({ pa
   await expect(page.getByRole("heading", { name: "Lịch sử" })).toBeVisible();
 });
 
-test("settings persist AI reply language and expose service readiness", async ({ page }) => {
+test("settings persist the shared interface and AI language and expose service readiness", async ({ page }) => {
   await page.goto("/");
   await page.locator(".sidebar-bottom .nav-item").first().click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await page.getByRole("combobox",{name:"AI response language"}).selectOption("zh-TW");
+  await expect(page.getByRole("combobox",{name:"AI response language"})).toHaveCount(0);
   await page.getByRole("combobox",{name:"Interface language"}).last().selectOption("vi");
   await expect(page.locator(".service-status")).toContainText("Khóa AI trên máy chủ");
   await expect(page.locator(".service-status")).toContainText("Khóa AI của tài khoản");
-  await expect(page.getByText("Phân tích, quy trình và trò chuyện do AI tạo sẽ dùng ngôn ngữ này.")).toBeVisible();
+  await expect(page.getByText("AI sẽ trả lời bằng ngôn ngữ giao diện đã chọn ở trên.")).toBeVisible();
   await expect(page.getByRole("button",{name:/Xóa tài khoản và toàn bộ dữ liệu dự án/})).toHaveCount(0);
   await page.locator(".modal-actions .primary-button").click();
   await page.reload();
   await expect(page.getByRole("heading",{name:"Phân tích không gian, từ đề bài đến bản đồ"})).toBeVisible();
   await page.locator(".sidebar-bottom .nav-item").first().click();
-  await expect(page.getByRole("combobox",{name:"AI response language"})).toHaveValue("zh-TW");
   await expect(page.getByRole("combobox",{name:"Interface language"}).last()).toHaveValue("vi");
 });
 

@@ -7,7 +7,8 @@
 - **Database:** Neon PostgreSQL (free plan via Vercel Marketplace), migrations `schema.sql` + `001`–`013` applied.
 - **Secrets:** `JWT_SECRET`, `AI_ENCRYPTION_KEY` generated and stored as Vercel Production secrets; `DATABASE_URL` is injected by Neon. None are committed to GitHub.
 - **AI:** a shared server key (`AI_API_KEY`, stored as a Vercel secret, never exposed to browsers) powers analysis, workflows, chat and screenshot checks for every account. Each account is limited to 50,000 tokens/month and the whole service to 2,000,000 tokens/month (`AI_GLOBAL_MONTHLY_TOKEN_LIMIT`). Users may still save their own provider key in Settings to override the shared key.
-- **Current limits:** `UPLOADS_DISABLED=1` on Vercel because serverless filesystems are ephemeral, so document/screenshot uploads are disabled. Sign-in, projects, text briefs, GeoJSON layers, structural validation, Project Passport, evidence history, PDF export and AI work.
+- **Uploads:** `FILE_STORAGE_MODE=database` stores uploaded project/knowledge files in PostgreSQL (`documents.file_content` / `knowledge_documents.file_content`, migration `014_database_file_storage.sql`). PDF, DOC/DOCX, XLSX and TXT text is extracted; Vercel request size limit applies (set `MAX_UPLOAD_BYTES=4000000`).
+- **Language:** interface and AI share one setting; switching language updates every page and all AI output.
 - **Redeploy:** `npx vercel --prod` from the repository root after `vercel link`.
 
 ## GitHub Pages preview

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS documents (
   mime_type text NOT NULL,
   size_bytes bigint NOT NULL CHECK (size_bytes >= 0),
   content_sha256 char(64) CHECK (content_sha256 IS NULL OR content_sha256 ~ '^[0-9a-f]{64}$'),
+  file_content bytea,
   extracted_text text,
   processing_status text NOT NULL DEFAULT 'pending' CHECK (processing_status IN ('pending','processing','completed','failed')),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -133,6 +134,7 @@ CREATE TABLE IF NOT EXISTS knowledge_documents (
   storage_key text NOT NULL UNIQUE,
   mime_type text NOT NULL,
   size_bytes bigint NOT NULL CHECK (size_bytes >= 0),
+  file_content bytea,
   extracted_text text,
   processing_status text NOT NULL DEFAULT 'pending' CHECK (processing_status IN ('pending','completed','failed')),
   created_at timestamptz NOT NULL DEFAULT now()

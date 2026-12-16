@@ -1,0 +1,171 @@
+/* Global readability pass: Vietnamese-first font, larger type, clearer contrast, comfortable line height. */
+:root {
+  --ui-font: "Be Vietnam Pro", "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  font-family: var(--ui-font);
+}
+html { font-size: 16px; }
+body { font-size: 14px; line-height: 1.6; font-family: var(--ui-font); }
+body, button, input, select, textarea, .app, .app * { font-family: var(--ui-font) !important; }
+
+.app {
+  --text: #f3f5ef;
+  --muted: #a6ad9f;
+  --line: #343a2f;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+.app.light {
+  --text: #1f241b;
+  --muted: #5c6557;
+}
+
+/* Shell and navigation */
+.sidebar .brand { font-size: 15px; }
+.brand-version { font-size: 9.5px; }
+.sidebar select.interface-language { font-size: 12.5px; }
+.workspace-switch { padding: 10px; }
+.switch-label b, .profile-copy b { font-size: 13px; }
+.switch-label small, .profile-copy small { font-size: 11px; }
+.nav-label { font-size: 10.5px; letter-spacing: 1.1px; }
+.nav-item { height: 41px; font-size: 13.5px; }
+.new-pill { font-size: 9px; }
+.upgrade-card b { font-size: 13px; }
+.upgrade-card p { font-size: 12px; line-height: 1.55; }
+.upgrade-card button { font-size: 12px; }
+.crumb { font-size: 13px; }
+.ai-status { font-size: 11.5px; }
+.content { padding-top: 34px; padding-bottom: 26px; }
+.footer { font-size: 11px; }
+
+/* Headings and body copy */
+.eyebrow, .hero-kicker, .quick-label, .modal-kicker { font-size: 10.5px; letter-spacing: 1.2px; }
+h1 { font-size: 33px; line-height: 1.16; letter-spacing: -0.8px; margin: 11px 0 8px; }
+.subtitle { font-size: 14px; line-height: 1.55; }
+.section-heading .heading-title { font-size: 19px; }
+.section-heading p { font-size: 13px; line-height: 1.5; }
+
+/* Buttons and inputs */
+.primary-button, .secondary-button, .danger-button, .hero-button, .upload-button, .continue-button { font-size: 13px; }
+.primary-button, .secondary-button, .danger-button { padding: 10px 14px; }
+.text-button, .danger-link { font-size: 12.5px; }
+.field-label { font-size: 10.5px; letter-spacing: 0.9px; }
+.text-input, select.text-input, textarea.text-input { font-size: 14px; line-height: 1.5; padding: 11px 12px; }
+.settings-hint, .modal-note, .service-status { font-size: 12.5px; line-height: 1.55; }
+.field-label span { font-size: 10px; }
+
+/* Dashboard */
+.hero-copy h2 { font-size: 34px; line-height: 1.16; }
+.hero-copy p { font-size: 14.5px; line-height: 1.6; }
+.hero-button { font-size: 13px; padding: 10px 15px; }
+.hero-foot { font-size: 10.5px; }
+.project-card h3 { font-size: 16px; line-height: 1.35; }
+.project-app { font-size: 11px; }
+.project-date { font-size: 12px; }
+.progress-meta { font-size: 12px; }
+.continue-button { padding: 9px 11px; }
+.activity-card .card-heading h3, .quick-card h3 { font-size: 16px; }
+.activity-card .card-heading p, .quick-card p { font-size: 13px; line-height: 1.55; }
+.activity-row b { font-size: 13px; }
+.activity-row small { font-size: 12px; line-height: 1.45; }
+.empty-activity b, .empty-projects b { font-size: 13.5px; }
+.empty-activity p, .empty-projects p { font-size: 12.5px; line-height: 1.55; }
+.usage-title { font-size: 13px; }
+.usage-subtitle { font-size: 11px; }
+.usage-percent { font-size: 12px; }
+
+/* Modals */
+.modal-head h2 { font-size: 24px; line-height: 1.25; }
+.modal-head p { font-size: 13.5px; line-height: 1.55; }
+.modal-note { font-size: 12.5px; }
+.modal-actions { gap: 10px; }
+.modal-actions .primary-button, .modal-actions .secondary-button { font-size: 13px; }
+
+/* Workspace */
+.workspace-modal { width: min(840px, 100%); padding: 26px; }
+.workspace-title h2 { font-size: 24px; line-height: 1.25; }
+.workspace-title p { font-size: 12px; }
+.workspace-tools .primary-button, .workspace-tools .secondary-button { font-size: 13px; }
+.analysis-box { padding: 14px 15px; }
+.analysis-box b { font-size: 14px; }
+.analysis-box p { font-size: 13.5px; line-height: 1.65; }
+.analysis-box small { font-size: 12px; line-height: 1.5; }
+.workspace-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.workspace-section-head h3 { margin: 0; flex: 1; }
+.workspace-section h3 { font-size: 16px; }
+.workspace-section h3 span { font-size: 11.5px; }
+.workspace-empty { font-size: 13px; line-height: 1.55; }
+.workflow-step { padding: 12px 0; gap: 11px; }
+.workflow-step b { font-size: 14px; line-height: 1.45; }
+.workflow-step small { font-size: 13px; line-height: 1.6; }
+.step-instructions { font-size: 13px; line-height: 1.7; padding-left: 20px; }
+.step-instructions li { padding: 2px 0; }
+.step-verifier > .secondary-button { font-size: 12px; padding: 7px 10px; }
+.verification-result { padding: 10px 12px; }
+.verification-result b { font-size: 10px; letter-spacing: 0.4px; }
+.verification-result small { font-size: 12px; line-height: 1.55; }
+.document-row { padding: 10px 0; gap: 10px; }
+.document-row b { font-size: 13px; }
+.document-row small { font-size: 12px; line-height: 1.5; }
+.document-row .secondary-button { font-size: 12px; padding: 7px 10px; }
+.validation-result { padding: 9px 10px; }
+.validation-result b { font-size: 10.5px; }
+.validation-result small { font-size: 12px; line-height: 1.55; }
+.workflow-action-empty .primary-button { font-size: 12.5px; padding: 9px 13px; }
+.chat-message { padding: 11px 12px; }
+.chat-message b { font-size: 11px; letter-spacing: 0.4px; }
+.chat-message p { font-size: 13px; line-height: 1.65; }
+.chat-compose .text-input { font-size: 13.5px; }
+
+/* Libraries, history, help, toasts */
+.library-page h1 { font-size: 31px; }
+.library-page > .subtitle { font-size: 14px; line-height: 1.6; }
+.library-search input { font-size: 13.5px; }
+.library-search button { font-size: 12.5px; }
+.library-group h2 { font-size: 14px; }
+.library-card h3 { font-size: 15px; line-height: 1.35; }
+.library-card p { font-size: 13px; line-height: 1.55; }
+.library-card .library-group-tag { font-size: 11px; }
+.library-card > a, .library-card > button { font-size: 12.5px; }
+.library-disclaimer { font-size: 12px; line-height: 1.6; }
+.knowledge-row b, .history-row b { font-size: 13.5px; }
+.knowledge-row small, .history-row small { font-size: 12px; line-height: 1.5; }
+.knowledge-row p { font-size: 13px; line-height: 1.6; }
+.history-row time { font-size: 11.5px; }
+.help-item h3 { font-size: 15px; }
+.help-item p { font-size: 13.5px; line-height: 1.65; }
+.toast { font-size: 13px; line-height: 1.5; }
+.sidebar .interface-language, select.interface-language { font-size: 12.5px; }
+
+/* Passport component (lazy CSS uses higher specificity here) */
+.app .passport-section .passport-heading h3 { font-size: 16px; }
+.app .passport-section .passport-heading p,
+.app .passport-section .passport-muted { font-size: 12.5px; line-height: 1.6; }
+.app .passport-section .passport-field { font-size: 11.5px; }
+.app .passport-section .passport-field input,
+.app .passport-section .passport-field textarea { font-size: 13.5px; line-height: 1.55; }
+.app .passport-section .passport-field small { font-size: 11.5px; }
+.app .passport-section .passport-block-title h4,
+.app .passport-section .passport-history h4 { font-size: 14px; }
+.app .passport-section .passport-notice,
+.app .passport-section .passport-error { font-size: 13px; line-height: 1.5; }
+.app .passport-section .passport-badge { font-size: 10px; }
+.app .passport-section .passport-evidence-grid article b,
+.app .passport-section .passport-history article b { font-size: 12px; }
+.app .passport-section .passport-evidence-grid article span { font-size: 13px; }
+.app .passport-section .passport-evidence-grid article small,
+.app .passport-section .passport-history article span,
+.app .passport-section .passport-history article small { font-size: 11.5px; line-height: 1.55; }
+.app .passport-section .passport-event-history h5 { font-size: 12.5px; }
+.app .passport-section .passport-event-history article b { font-size: 12px; }
+.app .passport-section .passport-event-history article span,
+.app .passport-section .passport-event-history article small { font-size: 11.5px; line-height: 1.5; }
+.app .passport-section .passport-footer small { font-size: 11.5px; }
+
+@media (max-width: 700px) {
+  h1 { font-size: 27px; }
+  .hero-copy h2 { font-size: 27px; }
+  .workspace-modal { padding: 18px; }
+}

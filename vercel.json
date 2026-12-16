@@ -6,7 +6,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{backend/dist/**,backend/assets/fonts/**}",
+      "includeFiles": "{backend/dist/**,backend/assets/fonts/**,backend/node_modules/@napi-rs/**,backend/node_modules/pdfjs-dist/**}",
       "maxDuration": 60,
       "memory": 1024
     }

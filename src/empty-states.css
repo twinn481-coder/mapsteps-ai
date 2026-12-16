@@ -19,6 +19,9 @@
 .workspace-section h3{font:600 12px Manrope,sans-serif;display:flex;justify-content:space-between}
 .workspace-section h3 span{font:9px 'DM Mono',monospace;color:var(--muted)}
 .workspace-empty{font-size:10px;color:var(--muted)}
+.workflow-action-empty{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.workflow-action-empty .workspace-empty{flex:1 1 260px;margin:0;line-height:1.55}
+.workflow-action-empty .primary-button{padding:8px 11px;font-size:10px}
 .workflow-step{display:flex;align-items:flex-start;gap:9px;padding:10px 0;border-top:1px solid var(--line);color:#aeb49f}
 .workflow-step input{accent-color:#b8e460;margin-top:3px}
 .workflow-step span{display:flex;flex-direction:column;gap:4px;flex:1}

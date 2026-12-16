@@ -232,6 +232,16 @@ async function withinAiBudget(userId:string,res:express.Response) {
     res.status(429).json({error:"Monthly AI token limit reached for this account. Try again next month or contact the administrator."});
     return false;
   }
+  const globalLimit=Number(process.env.AI_GLOBAL_MONTHLY_TOKEN_LIMIT||0);
+  if(globalLimit>0){
+    const total=await query<{tokens:string}>(
+      "SELECT COALESCE(SUM(prompt_tokens+completion_tokens),0)::text AS tokens FROM ai_usage WHERE created_at>=date_trunc('month',now())",
+    );
+    if(Number(total.rows[0].tokens)>=globalLimit){
+      res.status(429).json({error:"The shared monthly AI budget for this service has been reached. Please try again next month."});
+      return false;
+    }
+  }
   return true;
 }
 

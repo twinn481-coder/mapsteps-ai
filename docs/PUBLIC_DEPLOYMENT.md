@@ -6,7 +6,8 @@
 - **Frontend + API:** Vercel (Vite static build + Express serverless function in `api/index.js`, rewrites in `vercel.json`).
 - **Database:** Neon PostgreSQL (free plan via Vercel Marketplace), migrations `schema.sql` + `001`–`013` applied.
 - **Secrets:** `JWT_SECRET`, `AI_ENCRYPTION_KEY` generated and stored as Vercel Production secrets; `DATABASE_URL` is injected by Neon. None are committed to GitHub.
-- **Current limits:** `UPLOADS_DISABLED=1` on Vercel because serverless filesystems are ephemeral, so document/screenshot uploads are disabled. Sign-in, projects, text briefs, GeoJSON layers, structural validation, Project Passport, evidence history and PDF export work. AI works per account after the user saves a provider key in Settings.
+- **AI:** a shared server key (`AI_API_KEY`, stored as a Vercel secret, never exposed to browsers) powers analysis, workflows, chat and screenshot checks for every account. Each account is limited to 50,000 tokens/month and the whole service to 2,000,000 tokens/month (`AI_GLOBAL_MONTHLY_TOKEN_LIMIT`). Users may still save their own provider key in Settings to override the shared key.
+- **Current limits:** `UPLOADS_DISABLED=1` on Vercel because serverless filesystems are ephemeral, so document/screenshot uploads are disabled. Sign-in, projects, text briefs, GeoJSON layers, structural validation, Project Passport, evidence history, PDF export and AI work.
 - **Redeploy:** `npx vercel --prod` from the repository root after `vercel link`.
 
 ## GitHub Pages preview

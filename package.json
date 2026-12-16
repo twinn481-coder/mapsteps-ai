@@ -1,0 +1,39 @@
+{
+  "name": "mapsteps-ai",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "dev:db": "npm --prefix backend run db:dev",
+    "dev:api": "npm --prefix backend run dev:wait",
+    "dev:all": "concurrently \"npm run dev\" \"npm run dev:db\" \"npm run dev:api\"",
+    "build": "tsc -b && vite build",
+    "build:api": "npm --prefix backend run build",
+    "build:all": "npm run build && npm run build:api",
+    "test:api": "npm --prefix backend test",
+    "test:integration": "npm --prefix backend run test:integration",
+    "test:e2e": "playwright test",
+    "preview": "vite preview --host 0.0.0.0",
+    "key:check": "node scripts/check-ai-key.js",
+    "key:set": "powershell -ExecutionPolicy Bypass -File scripts/set-ai-key.ps1",
+    "db:migrate": "npm --prefix backend run db:migrate"
+  },
+  "dependencies": {
+    "katex": "^0.19.1",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@types/leaflet": "^1.9.23",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

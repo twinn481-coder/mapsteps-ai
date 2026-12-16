@@ -1,0 +1,25 @@
+node_modules/
+backend/node_modules/
+dist/
+backend/dist/
+
+# Secrets and local configuration
+.env
+.env.local
+.env.*.local
+backend/.env
+backend/.env.local
+
+# Local data and generated files
+storage/
+backend/.data/
+*.log
+test-results/
+playwright-report/
+coverage/
+
+# Editor and OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

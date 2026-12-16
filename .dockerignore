@@ -1,0 +1,11 @@
+node_modules
+backend/node_modules
+backend/dist
+dist
+playwright-report
+test-results
+.git
+backend/.env
+.env
+backend/storage
+backend/.data

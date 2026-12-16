@@ -40,6 +40,10 @@ jobs:
       - run: npm run build:all
       - run: npm run test:api
       - run: npm run db:migrate
+      - name: Build deployment containers
+        run: |
+          docker build -f Dockerfile.fullstack -t mapsteps-ai-fullstack:ci .
+          docker build -f backend/Dockerfile -t mapsteps-ai-api:ci .
       - name: Start API
         run: |
           npm --prefix backend start > /tmp/mapsteps-api.log 2>&1 &

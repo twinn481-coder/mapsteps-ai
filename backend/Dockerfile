@@ -11,6 +11,7 @@ WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/backend/dist ./dist
+COPY backend/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY database /app/database
 RUN mkdir -p /app/backend/storage/uploads && chown -R node:node /app/backend/storage
 USER node

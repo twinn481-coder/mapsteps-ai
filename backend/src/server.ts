@@ -112,6 +112,28 @@ const projectSchema = z.object({
   software: z.string().max(80).optional().default("AI auto-detect"),
   language: z.enum(["vi", "en", "zh-TW", "zh-CN"]).optional().default("vi"),
 });
+const passportSourceSchema = z.object({
+  datasetName: z.string().trim().min(1).max(160),
+  provider: z.string().trim().max(160).default(""),
+  datasetVersion: z.string().trim().max(120).default(""),
+  downloadDate: z.string().trim().max(10).refine((value) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value), "Use YYYY-MM-DD for the download date."),
+  sourceUrl: z.string().trim().max(2000).refine((value) => !value || /^https?:\/\/\S+$/i.test(value), "Source URL must use HTTP or HTTPS."),
+}).strict();
+const passportMethodSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  software: z.string().trim().max(120).default(""),
+  softwareVersion: z.string().trim().max(120).default(""),
+  parameters: z.string().trim().max(4000).default(""),
+}).strict();
+const passportInputSchema = z.object({
+  objective: z.string().max(30000).default(""),
+  dataSources: z.array(passportSourceSchema).max(50).default([]),
+  coordinateReferenceSystem: z.string().trim().max(500).default(""),
+  processingMethods: z.array(passportMethodSchema).max(50).default([]),
+  technicalNotes: z.string().max(12000).default(""),
+  limitations: z.string().max(12000).default(""),
+  reproducibilityNotes: z.string().max(12000).default(""),
+}).strict();
 async function extractDocumentText(file: Express.Multer.File): Promise<string | null> {
   if (file.mimetype === "text/plain") return file.buffer.toString("utf8").slice(0, 500_000);
   if (file.mimetype === "application/pdf") {
@@ -396,14 +418,31 @@ app.get("/api/projects", authenticate, async (req: AuthRequest, res, next) => {
   } catch (error) { next(error); }
 });
 app.post("/api/projects", authenticate, async (req: AuthRequest, res, next) => {
+  const client=pool?await pool.connect():null;
+  if(!client)return res.status(503).json({error:"Database is not configured."});
   try {
     const input = projectSchema.parse(req.body);
-    const result = await query(
+    await client.query("BEGIN");
+    const result = await client.query(
       "INSERT INTO projects(user_id,title,description,software,language) VALUES($1,$2,$3,$4,$5) RETURNING id,title,description,software,language,status,created_at,updated_at",
       [req.userId, input.title, input.description, input.software, input.language],
     );
+    const project=result.rows[0];
+    const passport=await client.query(
+      "INSERT INTO project_passports(user_id,project_id,objective) VALUES($1,$2,$3) RETURNING id,user_id,project_id,objective,data_sources,coordinate_reference_system,processing_methods,technical_notes,limitations,reproducibility_notes,version",
+      [req.userId,project.id,input.description],
+    );
+    const p=passport.rows[0];
+    await client.query(
+      "INSERT INTO project_passport_revisions(passport_id,user_id,project_id,version,snapshot) VALUES($1,$2,$3,$4,jsonb_build_object('objective',$5::text,'dataSources',$6::jsonb,'coordinateReferenceSystem',$7::text,'processingMethods',$8::jsonb,'technicalNotes',$9::text,'limitations',$10::text,'reproducibilityNotes',$11::text))",
+      [p.id,req.userId,project.id,p.version,p.objective,p.data_sources,p.coordinate_reference_system,p.processing_methods,p.technical_notes,p.limitations,p.reproducibility_notes],
+    );
+    await client.query("COMMIT");
     res.status(201).json({ project: result.rows[0] });
-  } catch (error) { next(error); }
+  } catch (error) {
+    await client.query("ROLLBACK").catch(()=>undefined);
+    next(error);
+  } finally { client.release(); }
 });
 app.get("/api/projects/:id", authenticate, async (req: AuthRequest, res, next) => {
   try {
@@ -416,6 +455,105 @@ app.get("/api/projects/:id", authenticate, async (req: AuthRequest, res, next) =
     ]);
     res.json({ project: project.rows[0], documents: documents.rows, steps: steps.rows, messages: messages.rows });
   } catch (error) { next(error); }
+});
+app.get("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const project=await query(
+      "SELECT id,title,description,software,status,analysis IS NOT NULL AS has_analysis,created_at,updated_at FROM projects WHERE id=$1 AND user_id=$2",
+      [req.params.id,req.userId],
+    );
+    if(!project.rowCount)return res.status(404).json({error:"Project not found."});
+    const [passport,documents,layers,steps,assessments]=await Promise.all([
+      query(
+        "SELECT id,objective,data_sources AS \"dataSources\",coordinate_reference_system AS \"coordinateReferenceSystem\",processing_methods AS \"processingMethods\",technical_notes AS \"technicalNotes\",limitations,reproducibility_notes AS \"reproducibilityNotes\",version,created_at,updated_at FROM project_passports WHERE project_id=$1 AND user_id=$2",
+        [req.params.id,req.userId],
+      ),
+      query(
+        "SELECT id,original_name,mime_type,size_bytes,processing_status,created_at FROM documents WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+        [req.params.id,req.userId],
+      ),
+      query(
+        "SELECT id,name,feature_count,created_at FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+        [req.params.id,req.userId],
+      ),
+      query(
+        "SELECT id,title,software,position,completed,created_at FROM workflow_steps WHERE project_id=$1 AND user_id=$2 ORDER BY position",
+        [req.params.id,req.userId],
+      ),
+      query(
+        "SELECT v.id,v.step_id,v.image_name,v.result,v.created_at,s.title AS step_title FROM verifications v JOIN workflow_steps s ON s.id=v.step_id AND s.user_id=v.user_id AND s.project_id=v.project_id WHERE v.project_id=$1 AND v.user_id=$2 ORDER BY v.created_at DESC LIMIT 50",
+        [req.params.id,req.userId],
+      ),
+    ]);
+    if(!passport.rowCount)return res.status(503).json({error:"Project Passport storage is not initialized. Apply database migrations and retry."});
+    res.json({
+      passport:passport.rows[0],
+      evidence:{
+        project:project.rows[0],
+        documents:documents.rows,
+        mapLayers:layers.rows,
+        workflowSteps:steps.rows,
+        screenshotAssessments:assessments.rows,
+        aiAnalysisRecorded:Boolean(project.rows[0].has_analysis),
+        notice:"These are records observed in MAPSTEPS. Uploaded metadata and AI screenshot assessments are not independent validation of GIS outputs.",
+      },
+    });
+  } catch(error){next(error);}
+});
+app.put("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const input=passportInputSchema.parse(req.body);
+    const result=await query(
+      `WITH updated AS (
+         UPDATE project_passports
+         SET objective=$3,data_sources=$4::jsonb,coordinate_reference_system=$5,
+             processing_methods=$6::jsonb,technical_notes=$7,limitations=$8,
+             reproducibility_notes=$9,version=version+1,updated_at=now()
+         WHERE project_id=$1 AND user_id=$2
+         RETURNING id,user_id,project_id,objective,data_sources,coordinate_reference_system,
+                   processing_methods,technical_notes,limitations,reproducibility_notes,version,created_at,updated_at
+       ), revision AS (
+         INSERT INTO project_passport_revisions(passport_id,user_id,project_id,version,snapshot)
+         SELECT id,user_id,project_id,version,
+                jsonb_build_object(
+                  'objective',objective,
+                  'dataSources',data_sources,
+                  'coordinateReferenceSystem',coordinate_reference_system,
+                  'processingMethods',processing_methods,
+                  'technicalNotes',technical_notes,
+                  'limitations',limitations,
+                  'reproducibilityNotes',reproducibility_notes
+                )
+         FROM updated
+         RETURNING id
+       )
+       SELECT id,objective,data_sources AS "dataSources",
+              coordinate_reference_system AS "coordinateReferenceSystem",
+              processing_methods AS "processingMethods",
+              technical_notes AS "technicalNotes",limitations,
+              reproducibility_notes AS "reproducibilityNotes",
+              version,created_at,updated_at
+       FROM updated`,
+      [
+        req.params.id,req.userId,input.objective,JSON.stringify(input.dataSources),
+        input.coordinateReferenceSystem,JSON.stringify(input.processingMethods),
+        input.technicalNotes,input.limitations,input.reproducibilityNotes,
+      ],
+    );
+    if(!result.rowCount)return res.status(404).json({error:"Project Passport not found for this account."});
+    res.json({passport:result.rows[0]});
+  }catch(error){next(error);}
+});
+app.get("/api/projects/:id/passport/revisions", authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const project=await query("SELECT id FROM projects WHERE id=$1 AND user_id=$2",[req.params.id,req.userId]);
+    if(!project.rowCount)return res.status(404).json({error:"Project not found."});
+    const revisions=await query(
+      "SELECT r.id,r.version,r.snapshot,r.created_at FROM project_passport_revisions r JOIN project_passports p ON p.id=r.passport_id AND p.user_id=r.user_id AND p.project_id=r.project_id WHERE r.project_id=$1 AND r.user_id=$2 ORDER BY r.version DESC LIMIT 50",
+      [req.params.id,req.userId],
+    );
+    res.json({revisions:revisions.rows});
+  }catch(error){next(error);}
 });
 app.get("/api/projects/:id/report.pdf", authenticate, async (req: AuthRequest, res, next) => {
   try {
@@ -454,6 +592,81 @@ app.get("/api/projects/:id/report.pdf", authenticate, async (req: AuthRequest, r
     if (!hasUnicodeFont) doc.text("Note: Unicode font not found; set PDF_FONT_PATH to a TTF file to show Vietnamese or Chinese characters.");
     doc.end();
   } catch (error) { next(error); }
+});
+app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest, res, next) => {
+  try{
+    const [project,passport,documents,layers,steps,assessments]=await Promise.all([
+      query<{id:string;title:string;description:string;software:string;has_analysis:boolean;created_at:string;updated_at:string}>(
+        "SELECT id,title,description,software,analysis IS NOT NULL AS has_analysis,created_at,updated_at FROM projects WHERE id=$1 AND user_id=$2",
+        [req.params.id,req.userId],
+      ),
+      query<any>(
+        "SELECT id,objective,data_sources AS \"dataSources\",coordinate_reference_system AS \"coordinateReferenceSystem\",processing_methods AS \"processingMethods\",technical_notes AS \"technicalNotes\",limitations,reproducibility_notes AS \"reproducibilityNotes\",version,updated_at FROM project_passports WHERE project_id=$1 AND user_id=$2",
+        [req.params.id,req.userId],
+      ),
+      query<{original_name:string;mime_type:string;size_bytes:string;processing_status:string;created_at:string}>(
+        "SELECT original_name,mime_type,size_bytes,processing_status,created_at FROM documents WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+        [req.params.id,req.userId],
+      ),
+      query<{name:string;feature_count:number;created_at:string}>(
+        "SELECT name,feature_count,created_at FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+        [req.params.id,req.userId],
+      ),
+      query<{title:string;software:string|null;position:number;completed:boolean;created_at:string}>(
+        "SELECT title,software,position,completed,created_at FROM workflow_steps WHERE project_id=$1 AND user_id=$2 ORDER BY position",
+        [req.params.id,req.userId],
+      ),
+      query<{image_name:string;result:any;created_at:string;step_title:string}>(
+        "SELECT v.image_name,v.result,v.created_at,s.title AS step_title FROM verifications v JOIN workflow_steps s ON s.id=v.step_id AND s.user_id=v.user_id AND s.project_id=v.project_id WHERE v.project_id=$1 AND v.user_id=$2 ORDER BY v.created_at DESC LIMIT 50",
+        [req.params.id,req.userId],
+      ),
+    ]);
+    if(!project.rowCount)return res.status(404).json({error:"Project not found."});
+    if(!passport.rowCount)return res.status(503).json({error:"Project Passport storage is not initialized. Apply database migrations and retry."});
+    const p=project.rows[0],record=passport.rows[0];
+    const doc=new PDFDocument({size:"A4",margin:48,info:{Title:`Project Passport - ${p.title}`,Author:"MAPSTEPS AI"}});
+    const fontPath=process.env.PDF_FONT_PATH||"C:\\Windows\\Fonts\\arial.ttf";
+    const hasUnicodeFont=fs.existsSync(fontPath);
+    if(hasUnicodeFont)doc.font(fontPath);
+    const fontBold=process.env.PDF_FONT_BOLD_PATH||"C:\\Windows\\Fonts\\arialbd.ttf";
+    const body=(size=10)=>{if(hasUnicodeFont)doc.font(fontPath);doc.fontSize(size).fillColor("#222");};
+    const bold=(size=11)=>{if(fs.existsSync(fontBold))doc.font(fontBold);else if(hasUnicodeFont)doc.font(fontPath);doc.fontSize(size).fillColor("#111");};
+    const section=(title:string)=>{doc.moveDown(0.65);bold(12);doc.text(title);doc.moveDown(0.2);body(9);};
+    const line=(label:string,value:unknown)=>{body(9);doc.text(`${label}: ${value==null||value===""?"Not recorded":String(value)}`);};
+    res.setHeader("content-type","application/pdf");
+    res.setHeader("content-disposition",`attachment; filename="mapsteps-passport-${p.id.slice(0,8)}.pdf"`);
+    doc.pipe(res);
+    bold(19);doc.text("MAPSTEPS AI · PROJECT PASSPORT");
+    body(9);doc.fillColor("#666").text(`Passport ID: ${record.id} · Version ${record.version} · Updated ${new Date(record.updated_at).toISOString()}`).fillColor("#111");
+    section("1. Project information");
+    line("Project",p.title);line("Project ID",p.id);line("Software recorded",p.software);line("Created",new Date(p.created_at).toISOString());line("Project brief",p.description);
+    section("2. Objective");
+    body(9);doc.text(record.objective||"Not recorded.");
+    section("3. Data sources");
+    const sources=Array.isArray(record.dataSources)?record.dataSources:[];
+    if(!sources.length)doc.text("No data sources recorded.");
+    sources.forEach((source:any,index:number)=>{bold(9);doc.text(`${index+1}. ${source.datasetName}`);line("Provider",source.provider);line("Version",source.datasetVersion);line("Download date",source.downloadDate);if(source.sourceUrl)line("Source URL",source.sourceUrl);body(8);doc.fillColor("#775").text("Status: recorded by the project owner; source was not independently verified.").fillColor("#111");});
+    section("4. Coordinate reference system");
+    line("CRS",record.coordinateReferenceSystem);
+    body(8);doc.fillColor("#775").text("A CRS entry is owner-recorded unless a separate validation record explicitly states otherwise.").fillColor("#111");
+    section("5. Processing workflow, methods and parameters");
+    const methods=Array.isArray(record.processingMethods)?record.processingMethods:[];
+    if(!methods.length)doc.text("No processing methods recorded in the Passport.");
+    methods.forEach((method:any,index:number)=>{bold(9);doc.text(`${index+1}. ${method.name}`);line("Software",method.software);line("Software version",method.softwareVersion);line("Parameters",method.parameters);});
+    if(steps.rows.length){doc.moveDown(0.2);bold(9);doc.text("Workflow steps observed in MAPSTEPS");steps.rows.forEach((step,index)=>line(`${index+1}. ${step.title}`,`${step.completed?"marked complete by user":"not marked complete"}${step.software?` · ${step.software}`:""}`));}
+    section("6. Recorded project data");
+    line("Uploaded documents",documents.rows.length);documents.rows.forEach((item)=>line(item.original_name,`${item.mime_type} · ${item.processing_status} · ${item.size_bytes} bytes`));
+    line("GeoJSON layers stored",layers.rows.length);layers.rows.forEach((layer)=>line(layer.name,`${layer.feature_count} features · GeoJSON`));
+    line("AI assignment analysis stored",p.has_analysis ? "Recorded in project" : "No AI assignment analysis record");
+    section("7. Validation records");
+    if(!assessments.rows.length)doc.text("No screenshot assessment records are stored for this project.");
+    assessments.rows.forEach((item)=>{bold(9);doc.text(`${item.step_title} · ${item.image_name}`);line("Assessment result",item.result?.status||"No status recorded");line("Summary",item.result?.summary||"");body(8);doc.fillColor("#775").text("This is an AI screenshot assessment, not an independent GIS data or output validation.").fillColor("#111");});
+    section("8. Technical notes, limitations and reproducibility");
+    line("Technical notes",record.technicalNotes);line("Limitations",record.limitations);line("Reproducibility notes",record.reproducibilityNotes);
+    doc.moveDown().fontSize(8).fillColor("#666").text("Evidence in this document distinguishes owner-recorded information from records observed in MAPSTEPS. No source, CRS, algorithm, or GIS result is independently verified unless an explicit validation record says so.");
+    if(!hasUnicodeFont)doc.text("Unicode font not found; set PDF_FONT_PATH to a TTF file to render Vietnamese or Chinese.");
+    doc.end();
+  }catch(error){next(error);}
 });
 const geometryTypes = ["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"] as const;
 const layerSchema = z.object({
@@ -859,6 +1072,15 @@ app.post("/api/projects/:id/chat", authenticate, aiLimiter, async (req:AuthReque
     res.json({answer});
   }catch(error){next(error);}
 });
+
+const webDistDir=process.env.WEB_DIST_DIR?path.resolve(process.env.WEB_DIST_DIR):"";
+if(webDistDir){
+  app.use(express.static(webDistDir,{index:false}));
+  app.get("*",(req,res,next)=>{
+    if(req.path.startsWith("/api/"))return next();
+    res.sendFile(path.join(webDistDir,"index.html"),error=>{if(error)next(error);});
+  });
+}
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof z.ZodError) return res.status(400).json({ error: "Invalid request.", details: error.issues.map(issue => ({ path: issue.path.join("."), message: issue.message })) });

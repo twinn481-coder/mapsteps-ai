@@ -88,3 +88,116 @@ test("project map shows an uploaded GeoJSON layer and removes test accounts afte
     if(token)await request.delete("http://localhost:4000/api/auth/me",{headers:{authorization:`Bearer ${token}`}}).catch(()=>undefined);
   }
 });
+
+test("Project Passport is created, owner-scoped, versioned and exported as a PDF", async ({ request }) => {
+  let ownerToken: string | null = null;
+  let otherToken: string | null = null;
+  try {
+    const ownerEmail = `passport-owner-${Date.now()}@example.test`;
+    const ownerSignup = await request.post("http://localhost:4000/api/auth/register", {
+      data: { name: "Passport owner", email: ownerEmail, password: "SecurePassportPassword123!" },
+    });
+    expect(ownerSignup.status()).toBe(201);
+    ownerToken = (await ownerSignup.json()).token;
+    const ownerHeaders = { authorization: `Bearer ${ownerToken}` };
+
+    const create = await request.post("http://localhost:4000/api/projects", {
+      headers: ownerHeaders,
+      data: { title: "Passport E2E", description: "User-recorded objective for an E2E project.", software: "QGIS", language: "en" },
+    });
+    expect(create.status()).toBe(201);
+    const projectId = (await create.json()).project.id as string;
+
+    const initial = await request.get(`http://localhost:4000/api/projects/${projectId}/passport`, { headers: ownerHeaders });
+    expect(initial.ok()).toBeTruthy();
+    const initialBody = await initial.json();
+    expect(initialBody.passport.objective).toBe("User-recorded objective for an E2E project.");
+    expect(initialBody.passport.version).toBe(1);
+    expect(initialBody.evidence.notice).toContain("not independent validation");
+
+    const saved = await request.put(`http://localhost:4000/api/projects/${projectId}/passport`, {
+      headers: ownerHeaders,
+      data: {
+        objective: "Create a documented NDVI workflow.",
+        dataSources: [{ datasetName: "Landsat 8 scene", provider: "USGS EarthExplorer", datasetVersion: "Collection 2", downloadDate: "2026-01-05", sourceUrl: "https://earthexplorer.usgs.gov/" }],
+        coordinateReferenceSystem: "EPSG:4326 (owner-recorded; not independently validated)",
+        processingMethods: [{ name: "NDVI", software: "QGIS", softwareVersion: "3.x", parameters: "NIR and red bands; parameters recorded by project owner." }],
+        technicalNotes: "Test note.",
+        limitations: "Test limitation.",
+        reproducibilityNotes: "Use the same scene and recorded parameters.",
+      },
+    });
+    expect(saved.ok()).toBeTruthy();
+    const savedPassport = (await saved.json()).passport;
+    expect(savedPassport.version).toBe(2);
+    expect(savedPassport.dataSources[0].datasetName).toBe("Landsat 8 scene");
+
+    const revisionsResponse = await request.get(`http://localhost:4000/api/projects/${projectId}/passport/revisions`, { headers: ownerHeaders });
+    expect(revisionsResponse.ok()).toBeTruthy();
+    const revisions = (await revisionsResponse.json()).revisions;
+    expect(revisions.map((revision: { version: number }) => revision.version)).toEqual([2, 1]);
+
+    const otherSignup = await request.post("http://localhost:4000/api/auth/register", {
+      data: { name: "Other owner", email: `passport-other-${Date.now()}@example.test`, password: "SecurePassportPassword123!" },
+    });
+    expect(otherSignup.status()).toBe(201);
+    otherToken = (await otherSignup.json()).token;
+    const otherHeaders = { authorization: `Bearer ${otherToken}` };
+    expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport`, { headers: otherHeaders })).status()).toBe(404);
+    expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport/revisions`, { headers: otherHeaders })).status()).toBe(404);
+    expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport.pdf`, { headers: otherHeaders })).status()).toBe(404);
+
+    const pdf = await request.get(`http://localhost:4000/api/projects/${projectId}/passport.pdf`, { headers: ownerHeaders });
+    expect(pdf.ok()).toBeTruthy();
+    expect(pdf.headers()["content-type"]).toContain("application/pdf");
+    expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
+  } finally {
+    if (ownerToken) await request.delete("http://localhost:4000/api/auth/me", { headers: { authorization: `Bearer ${ownerToken}` } }).catch(() => undefined);
+    if (otherToken) await request.delete("http://localhost:4000/api/auth/me", { headers: { authorization: `Bearer ${otherToken}` } }).catch(() => undefined);
+  }
+});
+
+test("Project Passport is editable from the workspace and downloads its real PDF", async ({ page, request }) => {
+  let token: string | null = null;
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "+" }).click();
+    await page.getByRole("button", { name: "Create account" }).first().click();
+    const email = `passport-ui-${Date.now()}@example.test`;
+    await page.getByPlaceholder("Your name").fill("Passport UI E2E");
+    await page.getByPlaceholder("you@example.com").fill(email);
+    await page.getByPlaceholder("Password").fill("SecurePassportUiPassword123!");
+    await page.getByRole("button", { name: "Create account" }).last().click();
+    await expect(page.getByText("No projects yet")).toBeVisible();
+    await page.getByRole("button", { name: /New project/ }).last().click();
+    await page.getByPlaceholder("e.g. NDVI analysis - Taoyuan").fill("Passport UI project");
+    await page.getByPlaceholder("Paste your assignment or describe what you need to accomplish...").fill("Document my processing decisions.");
+    await page.getByRole("button", { name: /Create project/ }).last().click();
+    await page.getByRole("button", { name: "Open project workspace" }).click();
+
+    const passport = page.locator(".passport-section");
+    await expect(passport.getByRole("heading", { name: /Project Passport/ })).toBeVisible();
+    await passport.getByLabel("Project objective").fill("Document a reproducible GIS workflow.");
+    await passport.getByRole("button", { name: "Add data source" }).click();
+    await passport.getByLabel("Dataset name 1").fill("Owner-recorded dataset");
+    await passport.getByLabel("Provider / source").fill("Public portal");
+    await passport.getByLabel("Coordinate reference system (CRS)").fill("EPSG:4326");
+    await passport.getByRole("button", { name: "Add method" }).click();
+    await passport.getByLabel("Method / algorithm 1").fill("Reprojection");
+    await passport.getByRole("button", { name: "Save Passport" }).click();
+    await expect(passport.getByRole("status")).toContainText("Passport saved");
+    await expect(passport.getByText("Not independently validated")).toBeVisible();
+
+    await passport.getByRole("button", { name: "Revision history" }).click();
+    await expect(passport.locator(".passport-history").getByText("Version 2")).toBeVisible();
+    const download = page.waitForEvent("download");
+    await passport.getByRole("button", { name: "Export Passport PDF" }).click();
+    expect((await download).suggestedFilename()).toMatch(/mapsteps-passport-[a-f0-9]{8}\.pdf/);
+    token = await page.evaluate(() => localStorage.getItem("mapsteps_token"));
+  } finally {
+    token = token || await page.evaluate(() => localStorage.getItem("mapsteps_token")).catch(() => null);
+    if (token) {
+      await request.delete("http://localhost:4000/api/auth/me", { headers: { authorization: `Bearer ${token}` } }).catch(() => undefined);
+    }
+  }
+});

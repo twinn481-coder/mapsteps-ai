@@ -24,15 +24,14 @@ Use `npm.cmd` in PowerShell if script execution policy blocks `npm.ps1`.
 2. Run `docker compose up --build -d` and open `http://localhost:8080` (or your configured `MAPSTEPS_PORT`).
 3. Check `docker compose ps` and `http://localhost:8080/api/health`. Back up both the PostgreSQL volume and uploads volume.
 
-This is a single-host deployment baseline, not a complete public production launch: put it behind HTTPS, keep `.env` private, restrict host access, test backups/restores, and arrange durable private file storage and malware scanning before accepting sensitive uploads. The schema is initialized on the first creation of the database volume; future schema changes must be applied with the numbered SQL migrations. Use a URL-safe database password (letters, numbers, hyphens and underscores) for the Compose-generated connection URL.
+The API applies the base schema and numbered migrations before accepting requests. This remains a single-host deployment baseline, not a complete public production launch: put it behind HTTPS, keep `.env` private, restrict host access, test backups/restores, and arrange durable private file storage and malware scanning before accepting sensitive uploads. Use a URL-safe database password (letters, numbers, hyphens and underscores) for the Compose-generated connection URL.
 
-## Planned architecture
+## Repository layout
 
 - `src/`: React + TypeScript frontend
-- `backend/`: REST API, authentication, project/document persistence
-- `ai-engine/`: provider adapter, extraction/OCR and workflow services
+- `backend/`: REST API, authentication, document extraction, AI provider adapter and PDF exports
 - `database/`: PostgreSQL schema and migrations
-- `docs/`: architecture and operational guides
+- `docs/`: architecture, audit and operational guides
 
 Private provider credentials belong on the server, never in frontend environment variables.
 
@@ -81,11 +80,25 @@ The API limits sign-in traffic (`30` requests per `15` minutes per IP) and gener
 3. Backend and database — auth, owner-scoped CRUD, PostgreSQL schema, local PGlite and usage accounting implemented.
 4. Upload and document intelligence — private upload, file signature checks, PDF/DOCX/TXT extraction, explicit PNG/JPEG vision OCR implemented; scanned-PDF OCR remains.
 5–8. Analysis, detailed workflow, progress persistence and contextual chat implemented behind an OpenAI-compatible server-side provider adapter; live AI calls are not verified until provider credentials are configured.
-9. Browser print-to-PDF and desktop/mobile/API/database tests implemented; broader integration and export validation remain.
-10. Docker single-host deployment baseline — added; public production hardening and live deployment remain pending.
+9. Server-generated project PDF and desktop/mobile/API/database tests implemented; PDF/passport export paths have E2E coverage.
+10. Docker single-host deployment baseline — added; API now applies schema migrations before startup.
+11. Project Passport — owner-scoped fields, observed evidence, immutable revision snapshots and PDF export implemented; public sharing and independent GIS validation remain future work.
 
 ## Production status
 
 Each project has a real map: upload GeoJSON layers (`POST /api/projects/:id/layers`, up to 5,000 features and 7 MB) and view them on OpenStreetMap base tiles, which need internet access. Shapefile and GeoTIFF are not supported yet. AI-generated LaTeX formulas (`\[...\]`, `$$...$$`, `\(...\)`) are rendered with KaTeX.
+
+### Project Passport
+
+Projects receive a Passport record when created. It stores an owner-entered objective, data-source details, CRS, processing methods and parameters, technical notes, limitations, and reproducibility notes. Edits are versioned in `project_passport_revisions`; the workspace shows current project files, GeoJSON layers, workflow completion marks and screenshot assessments as **records observed in MAPSTEPS**, not independent GIS validation.
+
+Authenticated endpoints:
+
+- `GET /api/projects/:id/passport` — saved Passport plus observed project records.
+- `PUT /api/projects/:id/passport` — validate and save a new revision.
+- `GET /api/projects/:id/passport/revisions` — latest 50 owner-scoped revisions.
+- `GET /api/projects/:id/passport.pdf` — downloadable Passport PDF.
+
+Migration `010_project_passports.sql` creates the tables and seeds Passport drafts for existing projects from their recorded brief. Docker Compose applies migrations before API startup; for a manually managed database run `npm run db:migrate`. A user-entered source URL, CRS, algorithm or parameter is never marked independently verified by the system.
 
 Not production-ready. Virus scanning, scanned-PDF OCR/background jobs, built-in trusted-source ingestion and admin controls remain incomplete. The private knowledge base supports account-scoped upload, full-text search and retrieval in that user's project chat; uploaded knowledge documents must be text-extractable for indexing. Password reset is implemented but requires SMTP settings to deliver links. Session revocation is implemented on logout and password reset. OCR calls a configured vision provider only after an explicit button press and only for PNG/JPEG. PDF export is generated on the server (`GET /api/projects/:id/report.pdf`) with the assignment brief, analysis, workflow steps and latest screenshot-check results; it needs a Unicode TTF font for Vietnamese or Chinese text (`PDF_FONT_PATH`, defaults to Windows Arial). Uploaded files use a persistent local Docker volume; configure private durable storage and malware scanning before accepting sensitive data. Live AI calls were verified on the owner's OpenAI account (chat, analysis, workflow and screenshot check); public HTTPS deployment has not been verified.

@@ -1,0 +1,20 @@
+# Public deployment
+
+## Render Blueprint
+
+`render.yaml` provisions a single public full-stack service, PostgreSQL, generated JWT/encryption secrets, and a persistent upload disk. The full-stack Docker image serves the React app and `/api` from the same origin; the API applies schema migrations before listening.
+
+The Blueprint uses paid compute and persistent storage so uploaded files and account data are not put on an ephemeral free filesystem. **Do not deploy it without reviewing Render's current charges.** Render's free web filesystem is ephemeral and its free PostgreSQL expires; that configuration is unsuitable for MAPSTEPS user data.
+
+To deploy, sign in to Render, create a Blueprint from the public `twinn481-coder/mapsteps-ai` repository, select `render.yaml`, review the resources and costs, then explicitly confirm provisioning. The resulting `https://…onrender.com` address is the public application URL. A deployment has not been created from this repository yet.
+
+## Before accepting real users
+
+- Configure a private, durable backup and restore procedure for PostgreSQL and the uploads disk.
+- Configure SMTP if users need password-reset email delivery.
+- Add an AI provider key only in the authenticated app Settings or the server secret manager. The Blueprint intentionally contains no provider secret.
+- Verify the hosted `/api/health`, registration, owner-scoped project routes, file upload persistence after redeploy, and PDF font rendering.
+- Add malware scanning and retention controls for user uploads.
+- Set a custom domain and HTTPS only after confirming the service is healthy.
+
+This deployment template is a starting point, not a production security certification.

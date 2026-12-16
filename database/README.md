@@ -1,28 +1,16 @@
-# Database setup
+# Database setup and migrations
 
-Create a PostgreSQL database, enable `pgcrypto` and `vector` (pgvector), then apply `schema.sql`:
+MAPSTEPS requires PostgreSQL with `pgcrypto` and `vector` (pgvector). Local development can use the bundled PGlite service; production should use a managed PostgreSQL instance that supports pgvector.
 
-```powershell
-psql "$env:DATABASE_URL" -f .\database\schema.sql
-```
-
-The API refuses data operations until `DATABASE_URL` is configured. Never expose the connection string in frontend variables.
-
-For a database created before workflow-step details or document retrieval were introduced, apply migrations in numeric order:
-
-```powershell
-psql "$env:DATABASE_URL" -f .\database\migrations\002_workflow_step_details.sql
-psql "$env:DATABASE_URL" -f .\database\migrations\003_project_document_search.sql
-psql "$env:DATABASE_URL" -f .\database\migrations\004_step_verification.sql
-psql "$env:DATABASE_URL" -f .\database\migrations\005_password_reset_tokens.sql
-psql "$env:DATABASE_URL" -f .\database\migrations\006_session_revocation.sql
-psql "$env:DATABASE_URL" -f .\database\migrations\007_private_knowledge_base.sql
-psql "$env:DATABASE_URL" -f .\database\migrations\008_ai_credentials.sql
-```
-
-Or apply `schema.sql` and every migration in order with one command (all statements are idempotent):
+The supported migration command applies `schema.sql` followed by **every** numbered migration in order:
 
 ```powershell
 $env:DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5433/postgres"
 npm run db:migrate
 ```
+
+The migration runner uses Node.js and the backend's installed `pg` dependency, so it is available in production containers as well as local development. The Docker Compose API service runs this migration command before starting the API. Statements are designed to be idempotent; still take a database backup before applying schema changes to production.
+
+For manual administration, first apply `schema.sql`, then apply each `database/migrations/*.sql` file in lexical/numeric order. Do not skip migrations: `010_project_passports.sql` backfills versioned Passport drafts for existing projects.
+
+The API refuses data operations until `DATABASE_URL` is configured. Keep connection strings, database passwords and provider keys on the server; never put them in frontend `VITE_` variables.

@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5433/postgres
+      JWT_SECRET: ci-only-secret-do-not-use-outside-this-job-123456
+      PORT: 4000
+      DISABLE_RATE_LIMIT: "1"
+      CORS_ORIGINS: http://127.0.0.1:4173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix backend
+      - run: npm run build:all
+      - run: npm run test:api
+      - run: npm run db:migrate
+      - name: Start API
+        run: |
+          npm --prefix backend start > /tmp/mapsteps-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4000/api/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/mapsteps-api.log
+          exit 1
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          MAPSTEPS_E2E_DB_API: "1"

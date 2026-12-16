@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: mapsteps-ai-twinn481-coder
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.fullstack
+    dockerContext: .
+    healthCheckPath: /api/health
+    disk:
+      name: mapsteps-uploads
+      mountPath: /app/backend/storage/uploads
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: WEB_DIST_DIR
+        value: /app/web/dist
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mapsteps-postgres
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_ENCRYPTION_KEY
+        generateValue: true
+      - key: UPLOAD_DIR
+        value: /app/backend/storage/uploads
+      - key: APP_BASE_URL
+        value: https://mapsteps-ai-twinn481-coder.onrender.com
+      - key: MAX_UPLOAD_BYTES
+        value: "15728640"
+      - key: AI_MONTHLY_TOKEN_LIMIT_PER_USER
+        value: "250000"
+      - key: AI_MAX_ANALYSIS_DOCUMENT_CHARS
+        value: "80000"
+
+databases:
+  - name: mapsteps-postgres
+    databaseName: mapsteps
+    user: mapsteps
+    region: singapore
+    plan: 0.1c-256mb

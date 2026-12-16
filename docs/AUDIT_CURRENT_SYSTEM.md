@@ -32,7 +32,7 @@
 - **Mission Control:** no persistent mission entity/state machine, pause/resume/cancel, or live progress stream.
 - **Multi-agent / router / memory:** no orchestrator, task-based model selection, cost-aware fallback, or project memory summarization.
 - **Project Passport / Spatial Evidence:** Project Passport is implemented as a versioned per-project record with separate owner-entered fields and system-observed evidence. An owner-scoped event timeline records project creation, uploads, AI analysis/workflow, step changes, screenshot assessments, and Passport revisions; pre-migration records are explicitly marked as system-observed baselines. SHA-256 fingerprints are now stored for new uploaded files and accepted GeoJSON payloads. Hash chaining, full processing parameters from actual GIS tools, and independent validation are still incomplete.
-- **Professional GIS tools:** no benchmark runner, print-layout editor, standards validator, or weighted scenario engine.
+- **Professional GIS tools:** a limited RFC 7946 GeoJSON structural check is implemented and persists per-layer validation results; no benchmark runner, print-layout editor, full OGC/ISO validator, CRS transform, or weighted scenario engine.
 - **Ecosystem:** no portfolio publishing, peer review, or source-attributed intelligence feed.
 - **Operations/security:** no malware scanning, durable object storage, distributed rate limiting, verified public hosting, or documented restore test.
 - **GIS formats/validation:** no shapefile/GeoTIFF ingestion, PostGIS, CRS transformation, topology validation, or raster processing.
@@ -52,4 +52,5 @@
 - **Phase 1 — Product foundation:** partially implemented. Responsive workspace, projects, account settings and GIS visual system exist; cockpit coverage, component boundaries and complete navigation remain in progress.
 - **Phase 2 — Project Passport:** first usable vertical slice implemented; see `010_project_passports.sql`, `src/project-passport.tsx`, owner-scoped API and PDF export. API, UI, revision, authorization and PDF tests pass. Public sharing and final-output artifact versioning remain unimplemented.
 - **Phase 3 — Spatial Evidence:** event-history slice implemented in migration `011_spatial_evidence_events.sql` and `GET /api/projects/:id/evidence`; migration `012_spatial_content_hashes.sql` adds SHA-256 fingerprints for new files and GeoJSON payloads. Events capture metadata, not source-file contents. Formal GIS validation records, hash chaining, artifact versioning and reproducibility capture remain future work.
-- **Phases 4–6:** not started as complete modules. Implement only after each earlier module is tested.
+- **Phase 4 — Professional GIS tools:** first Standards Center capability exists as an explicit GeoJSON structural check (coordinate range, supported geometry structure and polygon ring closure). It does not test topology/self-intersections or transform CRS. Benchmark, cartography and scenario modules remain unimplemented.
+- **Phases 5–6:** not started as complete modules. Implement only after each earlier module is tested.

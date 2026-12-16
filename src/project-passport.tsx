@@ -33,6 +33,7 @@ type Evidence = {
   project: { id: string; title: string; software: string; created_at: string; updated_at: string };
   documents: Array<{ id: string; original_name: string; mime_type: string; size_bytes: number | string; content_sha256: string | null; processing_status: string; created_at: string }>;
   mapLayers: Array<{ id: string; name: string; feature_count: number; content_sha256: string | null; created_at: string }>;
+  layerValidations: Array<{ id: string; layer_name: string; standard: string; result: { status: string; issues: Array<{ severity: string; code: string; message: string }>; issuesTruncated: boolean; featureCount: number }; created_at: string }>;
   workflowSteps: Array<{ id: string; title: string; software: string | null; position: number; completed: boolean; created_at: string }>;
   screenshotAssessments: Array<{ id: string; image_name: string; result: { status?: string; summary?: string }; created_at: string; step_title: string }>;
   processingEvents: Array<{ id: string; event_type: string; actor_type: string; source_type: string; source_id: string | null; event_data: Record<string, unknown>; created_at: string }>;
@@ -115,6 +116,11 @@ const copy: Record<UiLanguage, Record<string, string>> = {
     refreshRecords: "Refresh records",
     refreshing: "Refreshing…",
     refreshed: "Observed records refreshed.",
+    geoJsonChecks: "GeoJSON structural checks",
+    noGeoJsonChecks: "No GeoJSON validation records.",
+    passed: "Passed",
+    failed: "Failed",
+    needs_review: "Needs review",
   },
   vi: {
     title: "Hộ chiếu dự án",
@@ -189,6 +195,11 @@ const copy: Record<UiLanguage, Record<string, string>> = {
     refreshRecords: "Làm mới bản ghi",
     refreshing: "Đang làm mới…",
     refreshed: "Đã làm mới các bản ghi quan sát.",
+    geoJsonChecks: "Kiểm tra cấu trúc GeoJSON",
+    noGeoJsonChecks: "Chưa có bản ghi kiểm tra GeoJSON.",
+    passed: "Đạt",
+    failed: "Không đạt",
+    needs_review: "Cần xem xét",
   },
   "zh-TW": {
     title: "專案護照",
@@ -263,6 +274,11 @@ const copy: Record<UiLanguage, Record<string, string>> = {
     refreshRecords: "重新整理紀錄",
     refreshing: "重新整理中…",
     refreshed: "已重新整理系統觀察紀錄。",
+    geoJsonChecks: "GeoJSON 結構檢查",
+    noGeoJsonChecks: "尚無 GeoJSON 驗證紀錄。",
+    passed: "通過",
+    failed: "未通過",
+    needs_review: "需要檢查",
   },
 };
 
@@ -527,6 +543,7 @@ export function ProjectPassport({ projectId, language }: { projectId: string; la
             <article><b>{t("projectRecord")}</b><span>{evidence.project.title} · {evidence.project.software || "—"}</span><small>{new Date(evidence.project.created_at).toLocaleDateString()}</small></article>
             <article><b>{t("uploadedFiles")}</b><span>{evidence.documents.length}</span>{evidence.documents.length ? evidence.documents.map((item) => <small key={item.id}>{item.original_name} · {item.processing_status}{item.content_sha256?` · SHA-256 ${item.content_sha256}`:" · hash not recorded"}</small>) : <small>{t("noFiles")}</small>}</article>
             <article><b>{t("mapLayers")}</b><span>{evidence.mapLayers.length}</span>{evidence.mapLayers.length ? evidence.mapLayers.map((item) => <small key={item.id}>{item.name} · {item.feature_count} features{item.content_sha256?` · SHA-256 ${item.content_sha256}`:" · hash not recorded"}</small>) : <small>{t("noLayers")}</small>}</article>
+            <article><b>{t("geoJsonChecks")}</b><span>{evidence.layerValidations.length}</span>{evidence.layerValidations.length ? evidence.layerValidations.map((item) => <small key={item.id}>{item.layer_name} · {t(item.result.status)} · {item.result.issues.length} issues · {item.standard}</small>) : <small>{t("noGeoJsonChecks")}</small>}</article>
             <article><b>{t("workflow")}</b><span>{evidence.workflowSteps.length}</span>{evidence.workflowSteps.length ? evidence.workflowSteps.map((item) => <small key={item.id}>{item.position + 1}. {item.title} · {item.completed ? t("markedDone") : t("notDone")}</small>) : <small>{t("noWorkflow")}</small>}</article>
             <article><b>{t("assessments")}</b><span>{evidence.screenshotAssessments.length}</span>{evidence.screenshotAssessments.length ? evidence.screenshotAssessments.map((item) => <small key={item.id}>{item.step_title} · {item.result?.status || t("recorded")}</small>) : <small>{t("noAssessments")}</small>}</article>
             <article><b>{t("analysis")}</b><span>{evidence.aiAnalysisRecorded ? t("recorded") : "—"}</span></article>

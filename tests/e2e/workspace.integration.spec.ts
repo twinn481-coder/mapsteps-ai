@@ -79,12 +79,19 @@ test("project map shows an uploaded GeoJSON layer and removes test accounts afte
     await page.locator('input[accept*="geojson"]').setInputFiles({name:"e2e-test-area.geojson",mimeType:"application/geo+json",buffer:Buffer.from(JSON.stringify(geojson))});
     await expect(page.getByText("e2e-test-area")).toBeVisible();
     await expect(page.getByText("1 features").or(page.getByText("1 ??i t??ng")).or(page.getByText("1 ???"))).toBeVisible();
+    token=await page.evaluate(()=>localStorage.getItem("mapsteps_token"));
+    const projectList=await request.get("http://localhost:4000/api/projects",{headers:{authorization:`Bearer ${token}`}});
+    const project=(await projectList.json()).projects.find((item:{title:string})=>item.title==="Map E2E project");
+    const storedLayers=await request.get(`http://localhost:4000/api/projects/${project.id}/layers`,{headers:{authorization:`Bearer ${token}`}});
+    const layer=(await storedLayers.json()).layers[0];
+    const layerRow=page.locator(".map-layer-row").filter({hasText:"e2e-test-area"});
+    await layerRow.getByRole("button",{name:"Validate GeoJSON"}).click();
+    await expect(layerRow.locator(".validation-result")).toContainText("passed");
+    const validations=await request.get(`http://localhost:4000/api/projects/${project.id}/layers/${layer.id}/validations`,{headers:{authorization:`Bearer ${token}`}});
+    expect(validations.ok()).toBeTruthy();
+    expect((await validations.json()).validations[0].result.status).toBe("passed");
     await page.locator(".document-row").filter({ hasText: "e2e-test-area" }).getByRole("button", { name: "Remove" }).click();
     await expect(page.getByText("e2e-test-area")).toHaveCount(0);
-    token=await page.evaluate(()=>localStorage.getItem("mapsteps_token"));
-    const layers=await request.get("http://localhost:4000/api/projects",{headers:{authorization:`Bearer ${token}`}});
-    expect(layers.ok()).toBeTruthy();
-    const project=(await layers.json()).projects.find((item:{title:string})=>item.title==="Map E2E project");
     expect(project).toBeTruthy();
     const evidence=await request.get(`http://localhost:4000/api/projects/${project.id}/evidence`,{headers:{authorization:`Bearer ${token}`}});
     expect(evidence.ok()).toBeTruthy();
@@ -118,6 +125,15 @@ test("Project Passport is created, owner-scoped, versioned and exported as a PDF
     });
     expect(create.status()).toBe(201);
     const projectId = (await create.json()).project.id as string;
+    const layerUpload = await request.post(`http://localhost:4000/api/projects/${projectId}/layers`, {
+      headers: ownerHeaders,
+      data: { name: "passport-validation", geojson: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [121, 25] }, properties: { source: "E2E" } }] } },
+    });
+    expect(layerUpload.status()).toBe(201);
+    const layerId = (await layerUpload.json()).layer.id as string;
+    const validationResponse = await request.post(`http://localhost:4000/api/projects/${projectId}/layers/${layerId}/validate`, { headers: ownerHeaders });
+    expect(validationResponse.status()).toBe(201);
+    expect((await validationResponse.json()).validation.result.status).toBe("passed");
 
     const initial = await request.get(`http://localhost:4000/api/projects/${projectId}/passport`, { headers: ownerHeaders });
     expect(initial.ok()).toBeTruthy();
@@ -172,6 +188,8 @@ test("Project Passport is created, owner-scoped, versioned and exported as a PDF
     expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport`, { headers: otherHeaders })).status()).toBe(404);
     expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport/revisions`, { headers: otherHeaders })).status()).toBe(404);
     expect((await request.get(`http://localhost:4000/api/projects/${projectId}/evidence`, { headers: otherHeaders })).status()).toBe(404);
+    expect((await request.get(`http://localhost:4000/api/projects/${projectId}/layers/${layerId}/validations`, { headers: otherHeaders })).status()).toBe(404);
+    expect((await request.post(`http://localhost:4000/api/projects/${projectId}/layers/${layerId}/validate`, { headers: otherHeaders })).status()).toBe(404);
     expect((await request.get(`http://localhost:4000/api/projects/${projectId}/passport.pdf`, { headers: otherHeaders })).status()).toBe(404);
 
     const pdf = await request.get(`http://localhost:4000/api/projects/${projectId}/passport.pdf`, { headers: ownerHeaders });

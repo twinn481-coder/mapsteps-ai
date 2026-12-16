@@ -18,6 +18,7 @@ import { z } from "zod";
 import { pool, query } from "./db.js";
 import { authenticate, signToken, type AuthRequest } from "./auth.js";
 import { providerReadiness } from "./config.js";
+import { validateGeoJson } from "./geojson-validation.js";
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
@@ -476,7 +477,7 @@ app.get("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res
       [req.params.id,req.userId],
     );
     if(!project.rowCount)return res.status(404).json({error:"Project not found."});
-    const [passport,documents,layers,steps,assessments,processingEvents]=await Promise.all([
+    const [passport,documents,layers,layerValidations,steps,assessments,processingEvents]=await Promise.all([
       query(
         "SELECT id,objective,data_sources AS \"dataSources\",coordinate_reference_system AS \"coordinateReferenceSystem\",processing_methods AS \"processingMethods\",technical_notes AS \"technicalNotes\",limitations,reproducibility_notes AS \"reproducibilityNotes\",version,created_at,updated_at FROM project_passports WHERE project_id=$1 AND user_id=$2",
         [req.params.id,req.userId],
@@ -487,6 +488,10 @@ app.get("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res
       ),
       query(
         "SELECT id,name,feature_count,content_sha256,created_at FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+        [req.params.id,req.userId],
+      ),
+      query(
+        "SELECT v.id,v.standard,v.result,v.created_at,l.name AS layer_name,l.content_sha256 FROM project_layer_validations v JOIN project_layers l ON l.id=v.layer_id AND l.user_id=v.user_id AND l.project_id=v.project_id WHERE v.project_id=$1 AND v.user_id=$2 ORDER BY v.created_at DESC LIMIT 50",
         [req.params.id,req.userId],
       ),
       query(
@@ -509,6 +514,7 @@ app.get("/api/projects/:id/passport", authenticate, async (req: AuthRequest, res
         project:project.rows[0],
         documents:documents.rows,
         mapLayers:layers.rows,
+        layerValidations:layerValidations.rows,
         workflowSteps:steps.rows,
         screenshotAssessments:assessments.rows,
         processingEvents:processingEvents.rows,
@@ -632,7 +638,7 @@ app.get("/api/projects/:id/report.pdf", authenticate, async (req: AuthRequest, r
 });
 app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest, res, next) => {
   try{
-    const [project,passport,documents,layers,steps,assessments,events]=await Promise.all([
+    const [project,passport,documents,layers,layerValidations,steps,assessments,events]=await Promise.all([
       query<{id:string;title:string;description:string;software:string;has_analysis:boolean;created_at:string;updated_at:string}>(
         "SELECT id,title,description,software,analysis IS NOT NULL AS has_analysis,created_at,updated_at FROM projects WHERE id=$1 AND user_id=$2",
         [req.params.id,req.userId],
@@ -647,6 +653,10 @@ app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest,
       ),
       query<{name:string;feature_count:number;content_sha256:string|null;created_at:string}>(
         "SELECT name,feature_count,content_sha256,created_at FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at",
+        [req.params.id,req.userId],
+      ),
+      query<{layer_name:string;standard:string;result:any;created_at:string}>(
+        "SELECT l.name AS layer_name,v.standard,v.result,v.created_at FROM project_layer_validations v JOIN project_layers l ON l.id=v.layer_id AND l.user_id=v.user_id AND l.project_id=v.project_id WHERE v.project_id=$1 AND v.user_id=$2 ORDER BY v.created_at DESC LIMIT 50",
         [req.params.id,req.userId],
       ),
       query<{title:string;software:string|null;position:number;completed:boolean;created_at:string}>(
@@ -703,10 +713,13 @@ app.get("/api/projects/:id/passport.pdf", authenticate, async (req: AuthRequest,
     if(!events.rows.length)doc.text("No processing events are recorded.");
     events.rows.forEach((event)=>{bold(9);doc.text(`${event.event_type} · ${event.actor_type} · ${new Date(event.created_at).toISOString()}`);body(8);doc.text(JSON.stringify(event.event_data||{}));});
     body(8);doc.fillColor("#775").text("This timeline documents recorded actions; it does not certify that their GIS outputs are correct.").fillColor("#111");
-    section("8. Validation records");
+    section("8. GeoJSON structural checks");
+    if(!layerValidations.rows.length)doc.text("No GeoJSON structural validation records are stored.");
+    layerValidations.rows.forEach((validation)=>{bold(9);doc.text(`${validation.layer_name} · ${validation.result.status}`);line("Standard",validation.standard);line("Features checked",validation.result.featureCount);line("Issues",validation.result.issues?.length||0);body(8);doc.text("Structural checks only; these results do not establish analytical accuracy or CRS transformation.");});
+    section("9. Screenshot assessment records");
     if(!assessments.rows.length)doc.text("No screenshot assessment records are stored for this project.");
     assessments.rows.forEach((item)=>{bold(9);doc.text(`${item.step_title} · ${item.image_name}`);line("Assessment result",item.result?.status||"No status recorded");line("Summary",item.result?.summary||"");body(8);doc.fillColor("#775").text("This is an AI screenshot assessment, not an independent GIS data or output validation.").fillColor("#111");});
-    section("9. Technical notes, limitations and reproducibility");
+    section("10. Technical notes, limitations and reproducibility");
     line("Technical notes",record.technicalNotes);line("Limitations",record.limitations);line("Reproducibility notes",record.reproducibilityNotes);
     doc.moveDown().fontSize(8).fillColor("#666").text("Evidence in this document distinguishes owner-recorded information from records observed in MAPSTEPS. No source, CRS, algorithm, or GIS result is independently verified unless an explicit validation record says so.");
     if(!hasUnicodeFont)doc.text("Unicode font not found; set PDF_FONT_PATH to a TTF file to render Vietnamese or Chinese.");
@@ -718,6 +731,7 @@ const layerSchema = z.object({
   name: z.string().trim().min(1).max(120),
   geojson: z.object({
     type: z.literal("FeatureCollection"),
+    crs: z.unknown().optional(),
     features: z.array(z.object({
       type: z.literal("Feature"),
       geometry: z.object({ type: z.enum(geometryTypes), coordinates: z.any() }).nullable(),
@@ -729,7 +743,17 @@ app.get("/api/projects/:id/layers", authenticate, async (req: AuthRequest, res, 
   try {
     const owned = await query("SELECT id FROM projects WHERE id=$1 AND user_id=$2", [req.params.id, req.userId]);
     if (!owned.rowCount) return res.status(404).json({ error: "Project not found." });
-    const result = await query("SELECT id,name,feature_count,content_sha256,created_at,geojson FROM project_layers WHERE project_id=$1 AND user_id=$2 ORDER BY created_at", [req.params.id, req.userId]);
+    const result = await query(
+      `SELECT l.id,l.name,l.feature_count,l.content_sha256,l.created_at,l.geojson,
+              (SELECT jsonb_build_object('id',v.id,'standard',v.standard,'result',v.result,'created_at',v.created_at)
+               FROM project_layer_validations v
+               WHERE v.layer_id=l.id AND v.user_id=l.user_id AND v.project_id=l.project_id
+               ORDER BY v.created_at DESC LIMIT 1) AS latest_validation
+       FROM project_layers l
+       WHERE l.project_id=$1 AND l.user_id=$2
+       ORDER BY l.created_at`,
+      [req.params.id, req.userId],
+    );
     res.json({ layers: result.rows });
   } catch (error) { next(error); }
 });
@@ -778,6 +802,42 @@ app.delete("/api/projects/:id/layers/:layerId", authenticate, async (req: AuthRe
     if (!removed.rowCount) return res.status(404).json({ error: "Map layer not found." });
     res.json({ message: "Map layer removed." });
   } catch (error) { next(error); }
+});
+app.post("/api/projects/:id/layers/:layerId/validate", authenticate, async (req: AuthRequest, res, next) => {
+  try{
+    const layer=await query<{geojson:unknown;content_sha256:string|null}>(
+      "SELECT geojson,content_sha256 FROM project_layers WHERE id=$1 AND project_id=$2 AND user_id=$3",
+      [req.params.layerId,req.params.id,req.userId],
+    );
+    if(!layer.rowCount)return res.status(404).json({error:"Map layer not found."});
+    const checked=validateGeoJson(layer.rows[0].geojson);
+    const client=pool?await pool.connect():null;
+    if(!client)throw new Error("Database is not configured.");
+    try{
+      await client.query("BEGIN");
+      const saved=await client.query(
+        "INSERT INTO project_layer_validations(user_id,project_id,layer_id,standard,result) VALUES($1,$2,$3,$4,$5::jsonb) RETURNING id,standard,result,created_at",
+        [req.userId,req.params.id,req.params.layerId,checked.standard,JSON.stringify(checked)],
+      );
+      await client.query(
+        "INSERT INTO project_evidence_events(user_id,project_id,event_type,actor_type,source_type,source_id,event_data) VALUES($1,$2,'layer.validated','system','layer_validation',$3,$4::jsonb)",
+        [req.userId,req.params.id,saved.rows[0].id,JSON.stringify({standard:checked.standard,status:checked.status,featureCount:checked.featureCount,issueCount:checked.issues.length,contentSha256:layer.rows[0].content_sha256})],
+      );
+      await client.query("COMMIT");
+      res.status(201).json({validation:saved.rows[0]});
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  }catch(error){next(error);}
+});
+app.get("/api/projects/:id/layers/:layerId/validations", authenticate, async (req: AuthRequest, res, next) => {
+  try{
+    const layer=await query("SELECT id FROM project_layers WHERE id=$1 AND project_id=$2 AND user_id=$3",[req.params.layerId,req.params.id,req.userId]);
+    if(!layer.rowCount)return res.status(404).json({error:"Map layer not found."});
+    const result=await query(
+      "SELECT id,standard,result,created_at FROM project_layer_validations WHERE layer_id=$1 AND project_id=$2 AND user_id=$3 ORDER BY created_at DESC LIMIT 50",
+      [req.params.layerId,req.params.id,req.userId],
+    );
+    res.json({validations:result.rows,notice:"Structural checks do not prove that analytical results are correct."});
+  }catch(error){next(error);}
 });
 app.patch("/api/projects/:id", authenticate, async (req: AuthRequest, res, next) => {
   try {

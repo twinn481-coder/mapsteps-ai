@@ -2,7 +2,14 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-export type MapLayer = { id: string; name: string; feature_count: number; geojson: GeoJSON.FeatureCollection };
+export type MapLayer = {
+  id: string;
+  name: string;
+  feature_count: number;
+  content_sha256?: string | null;
+  latest_validation?: { id: string; standard: string; result: { status: string; issues: Array<{ severity: string; code: string; path: string; message: string }>; issuesTruncated: boolean; limitations: string[] }; created_at: string } | null;
+  geojson: GeoJSON.FeatureCollection;
+};
 
 const palette = ["#c8f169", "#74c6c0", "#f2b36b", "#e27d9b", "#9bb7ff"];
 

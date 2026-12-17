@@ -74,25 +74,42 @@ function envAiConfig():AiConfig{
   const visionModel=(process.env.AI_VISION_MODEL||model||"").trim();
   return {baseUrl,apiKey,model,visionModel,source:baseUrl&&apiKey&&model?"server":"none"};
 }
-async function resolveAiConfig(userId?:string):Promise<AiConfig>{
-  const fromEnv=envAiConfig();
-  if(!userId)return fromEnv;
+async function decryptStoredApiKey(encrypted:string){
+  try{return decryptApiKey(encrypted).trim();}
+  catch(error){console.error("Stored AI credential could not be decrypted.",error);return "";}
+}
+async function sharedAiConfig():Promise<AiConfig|null>{
   try{
     const result=await query<{base_url:string;api_key_encrypted:string;model:string;vision_model:string|null}>(
-      "SELECT base_url,api_key_encrypted,model,vision_model FROM ai_credentials WHERE user_id=$1",
-      [userId],
+      "SELECT base_url,api_key_encrypted,model,vision_model FROM shared_ai_credentials WHERE id=1",
     );
     const row=result.rows[0];
-    if(!row)return fromEnv;
-    let apiKey="";
-    try{apiKey=decryptApiKey(row.api_key_encrypted).trim();}
-    catch(error){console.error("Stored AI credential could not be decrypted; falling back to backend/.env.",error);}
-    if(!apiKey)return fromEnv;
-    return {baseUrl:row.base_url.trim(),apiKey,model:row.model.trim(),visionModel:(row.vision_model||row.model||"").trim(),source:"user"};
+    if(!row)return null;
+    const apiKey=await decryptStoredApiKey(row.api_key_encrypted);
+    if(!apiKey)return null;
+    return {baseUrl:row.base_url.trim(),apiKey,model:row.model.trim(),visionModel:(row.vision_model||row.model||"").trim(),source:"server"};
   }catch(error){
-    console.error("AI credential lookup failed; falling back to backend/.env.",error);
-    return fromEnv;
+    console.error("Shared AI credential lookup failed.",error);
+    return null;
   }
+}
+async function resolveAiConfig(userId?:string):Promise<AiConfig>{
+  if(userId){
+    try{
+      const result=await query<{base_url:string;api_key_encrypted:string;model:string;vision_model:string|null}>(
+        "SELECT base_url,api_key_encrypted,model,vision_model FROM ai_credentials WHERE user_id=$1",
+        [userId],
+      );
+      const row=result.rows[0];
+      if(row){
+        const apiKey=await decryptStoredApiKey(row.api_key_encrypted);
+        if(apiKey)return {baseUrl:row.base_url.trim(),apiKey,model:row.model.trim(),visionModel:(row.vision_model||row.model||"").trim(),source:"user"};
+      }
+    }catch(error){
+      console.error("AI credential lookup failed; trying shared credential.",error);
+    }
+  }
+  return (await sharedAiConfig()) || envAiConfig();
 }
 function aiMissingVars(config:AiConfig,needVision=false){
   const missing:string[]=[];
@@ -457,6 +474,14 @@ app.put("/api/ai/credentials",authenticate,async(req:AuthRequest,res,next)=>{
       "INSERT INTO ai_credentials(user_id,base_url,api_key_encrypted,model,vision_model,updated_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(user_id) DO UPDATE SET base_url=$2,api_key_encrypted=$3,model=$4,vision_model=$5,updated_at=now()",
       [req.userId,input.baseUrl,encrypted,input.model,input.visionModel||input.model],
     );
+    const account=await query<{email:string}>("SELECT email FROM users WHERE id=$1",[req.userId]);
+    const sharedOwnerEmail=(process.env.SHARED_AI_OWNER_EMAIL||"twinn481@gmail.com").trim().toLowerCase();
+    if(account.rows[0]?.email?.toLowerCase()===sharedOwnerEmail){
+      await query(
+        "INSERT INTO shared_ai_credentials(id,base_url,api_key_encrypted,model,vision_model,updated_at) VALUES(1,$1,$2,$3,$4,now()) ON CONFLICT(id) DO UPDATE SET base_url=$1,api_key_encrypted=$2,model=$3,vision_model=$4,updated_at=now()",
+        [input.baseUrl,encrypted,input.model,input.visionModel||input.model],
+      );
+    }
     const ai=await resolveAiConfig(req.userId!);
     res.json({configured:ai.source!=="none",source:ai.source,baseUrl:ai.baseUrl,model:ai.model,visionModel:ai.visionModel,hasKey:Boolean(ai.apiKey),message:"AI credentials saved."});
   }catch(error){next(error);}
@@ -464,6 +489,9 @@ app.put("/api/ai/credentials",authenticate,async(req:AuthRequest,res,next)=>{
 app.delete("/api/ai/credentials",authenticate,async(req:AuthRequest,res,next)=>{
   try{
     await query("DELETE FROM ai_credentials WHERE user_id=$1",[req.userId]);
+    const account=await query<{email:string}>("SELECT email FROM users WHERE id=$1",[req.userId]);
+    const sharedOwnerEmail=(process.env.SHARED_AI_OWNER_EMAIL||"twinn481@gmail.com").trim().toLowerCase();
+    if(account.rows[0]?.email?.toLowerCase()===sharedOwnerEmail)await query("DELETE FROM shared_ai_credentials WHERE id=1");
     const ai=await resolveAiConfig(req.userId!);
     res.json({configured:ai.source!=="none",source:ai.source,baseUrl:ai.baseUrl,model:ai.model,visionModel:ai.visionModel,hasKey:Boolean(ai.apiKey),message:"Saved AI credentials were removed."});
   }catch(error){next(error);}

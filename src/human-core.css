@@ -1352,7 +1352,17 @@ body {
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
   }
 
+  /* Flatten the desktop groups into one touch-friendly mobile dock so the
+     three primary tools are always visible first without horizontal hunting. */
+  .app .sidebar .nav-groups,
+  .app .sidebar .nav-group,
+  .app .sidebar .sidebar-bottom {
+    display: contents;
+  }
+
   .app .sidebar select.interface-language {
+    order: 10;
+    flex: 0 0 86px;
     width: 86px;
     height: 38px;
     padding: 0 6px;
@@ -1362,26 +1372,63 @@ body {
     background: var(--panel2);
   }
 
+  .app .sidebar [data-nav="AI assistant"] { order: 1; }
+  .app .sidebar [data-nav="Lecture listener"] { order: 2; }
+  .app .sidebar [data-nav="Reverse engineering"] { order: 3; }
+  .app .sidebar [data-nav="Overview"] { order: 4; }
+  .app .sidebar [data-nav="New project"] { order: 5; }
+  .app .sidebar [data-nav="My projects"] { order: 6; }
+  .app .sidebar [data-nav="History"] { order: 7; }
+  .app .sidebar [data-nav="Software library"] { order: 8; }
+  .app .sidebar [data-nav="Knowledge base"] { order: 9; }
+  .app .sidebar .sidebar-bottom .nav-item { order: 11; }
+
   .app .sidebar .nav-item {
-    min-width: 60px;
+    flex: 0 0 auto;
+    min-width: 58px;
     height: 50px;
     border-radius: 14px;
     padding: 0 8px;
     font-size: 9.5px;
   }
 
-  .app .sidebar .nav-item.selected {
+  .app .sidebar .nav-item[data-mobile-label] {
+    min-width: 64px;
+    background: rgba(251, 249, 245, 0.55);
+  }
+
+  .app.dark .sidebar .nav-item[data-mobile-label] {
+    background: rgba(251, 249, 245, 0.05);
+  }
+
+  .app .sidebar .nav-item.selected,
+  .app .sidebar .nav-item[data-mobile-label].selected {
     border-top: 0;
     background: #e3e9dd;
   }
 
-  .app.dark .sidebar .nav-item.selected {
+  .app.dark .sidebar .nav-item.selected,
+  .app.dark .sidebar .nav-item[data-mobile-label].selected {
     background: #3c4a40;
+  }
+
+  .app .sidebar .nav-item[data-mobile-label] > span {
+    display: none !important;
+  }
+
+  .app .sidebar .nav-item[data-mobile-label]::after {
+    content: attr(data-mobile-label);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.1;
+    white-space: nowrap;
+    color: inherit;
   }
 
   .app .sidebar .nav-item span {
     font-size: 9.5px;
     font-weight: 500;
+    white-space: nowrap;
   }
 
   .app .main {

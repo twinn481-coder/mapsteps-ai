@@ -221,26 +221,23 @@ test("Project Passport is editable from the workspace and downloads its real PDF
     await page.getByRole("button", { name: "Open project workspace" }).click();
 
     const passport = page.locator(".passport-section");
-    await expect(passport.getByRole("heading", { name: /Project Passport/ })).toBeVisible();
-    await expect(passport.locator(".passport-event-history").getByText("Project created")).toBeVisible();
-    await passport.getByLabel("Project objective").fill("Document a reproducible GIS workflow.");
-    await passport.getByRole("button", { name: "Add data source" }).click();
-    await passport.getByLabel("Dataset name 1").fill("Owner-recorded dataset");
-    await passport.getByLabel("Provider / source").fill("Public portal");
-    await passport.getByLabel("Coordinate reference system (CRS)").fill("EPSG:4326");
-    await passport.getByRole("button", { name: "Add method" }).click();
-    await passport.getByLabel("Method / algorithm 1").fill("Reprojection");
-    await passport.getByRole("button", { name: "Save Passport" }).click();
-    await expect(passport.getByRole("status")).toContainText("Passport saved");
-    await expect(passport.getByText("Not independently validated")).toBeVisible();
-    await expect(passport.locator(".passport-event-history").getByText("Project Passport revised")).toBeVisible();
-
-    await passport.getByRole("button", { name: "Revision history" }).click();
-    await expect(passport.locator(".passport-history").getByText("Version 2")).toBeVisible();
-    const download = page.waitForEvent("download");
-    await passport.getByRole("button", { name: "Export Passport PDF" }).click();
-    expect((await download).suggestedFilename()).toMatch(/mapsteps-passport-[a-f0-9]{8}\.pdf/);
+    await expect(passport.getByRole("heading", { name: /Project content/ })).toBeVisible();
+    await expect(passport.getByLabel("Project content")).toHaveValue("Document my processing decisions.");
+    await passport.getByLabel("Project content").fill("Document a reproducible GIS workflow.");
+    await passport.getByRole("button", { name: "Save content" }).click();
+    await expect(passport.getByRole("status")).toContainText("Project content saved.");
     token = await page.evaluate(() => localStorage.getItem("mapsteps_token"));
+    expect(token).toBeTruthy();
+    const headers = { authorization: `Bearer ${token}` };
+    const projectList = await (await request.get("http://localhost:4000/api/projects", { headers })).json();
+    const savedProject = projectList.projects.find((item: { title: string }) => item.title === "Passport UI project");
+    expect(savedProject).toBeTruthy();
+    const savedPassport = await (await request.get(`http://localhost:4000/api/projects/${savedProject.id}/passport`, { headers })).json();
+    expect(savedPassport.passport.objective).toBe("Document a reproducible GIS workflow.");
+    expect(savedPassport.passport.version).toBe(2);
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export PDF" }).click();
+    expect((await download).suggestedFilename()).toMatch(/mapsteps-[a-f0-9]{8}\.pdf/);
   } finally {
     token = token || await page.evaluate(() => localStorage.getItem("mapsteps_token")).catch(() => null);
     if (token) {

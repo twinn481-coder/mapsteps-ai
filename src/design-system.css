@@ -1,0 +1,341 @@
+/* ==========================================================================
+   MAPSTEPS AI — Design System
+   Editorial / Swiss typographic / architectural minimalism.
+   Warm ivory paper, graphite ink, deep forest structure, restrained sienna accent.
+   ========================================================================== */
+
+.app,
+.app.light {
+  --ivory: #f5f3ee;
+  --graphite: #202321;
+  --forest: #243b35;
+  --olive: #929a82;
+  --soft-grey: #d9d9d2;
+  --white: #ffffff;
+  --accent: #b0613a;
+  --accent-soft: #ead8cb;
+  --bg: #f5f3ee;
+  --panel: #fbfaf6;
+  --panel2: #ece9e1;
+  --line: #d2d1c9;
+  --rule: #c6c5bc;
+  --muted: #686e64;
+  --text: #202321;
+  --lime: #243b35;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, "Noto Serif TC", "Songti TC", serif;
+  --sans: "Be Vietnam Pro", "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow: 0 18px 50px rgba(32, 35, 33, 0.1);
+  --shadow-hard: 6px 6px 0 rgba(32, 35, 33, 0.08);
+  color-scheme: light;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+
+.app.dark {
+  --bg: #121513;
+  --panel: #191d1a;
+  --panel2: #202521;
+  --line: #323933;
+  --rule: #3e463f;
+  --muted: #a0a79c;
+  --text: #f2efe7;
+  --lime: #b9c7a8;
+  --olive: #a9b19a;
+  --soft-grey: #3e463f;
+  --accent: #d58a62;
+  --accent-soft: #4a3328;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--text);
+}
+
+html {
+  background: #f5f3ee;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: #f5f3ee;
+  color: #202321;
+  font-family: "Be Vietnam Pro", "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.app ::selection {
+  background: var(--forest);
+  color: var(--ivory);
+}
+
+.app a {
+  color: inherit;
+}
+
+/* Typography scale helpers */
+.app h1,
+.app h2,
+.app h3,
+.app h4 {
+  color: var(--text);
+  font-family: var(--sans);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.app .editorial,
+.app .serif {
+  font-family: var(--serif) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.app .mono {
+  font-family: var(--mono) !important;
+  letter-spacing: 0.04em;
+}
+
+.app .muted {
+  color: var(--muted);
+}
+
+/* Focus visibility across every interactive control */
+.app button:focus-visible,
+.app a:focus-visible,
+.app input:focus-visible,
+.app select:focus-visible,
+.app textarea:focus-visible,
+.app [tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Shared button primitives (new components) */
+.app .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  font: 600 12.5px/1.15 var(--sans) !important;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.app .btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.app .btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.app .btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.app .btn-primary {
+  background: var(--forest);
+  border-color: var(--forest);
+  color: var(--ivory);
+}
+
+.app .btn-primary:hover:not(:disabled) {
+  background: #1a2e29;
+  border-color: #1a2e29;
+}
+
+.app.dark .btn-primary {
+  background: var(--ivory);
+  border-color: var(--ivory);
+  color: var(--graphite);
+}
+
+.app.dark .btn-primary:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+.app .btn-secondary {
+  border-color: var(--text);
+  background: transparent;
+  color: var(--text);
+}
+
+.app .btn-secondary:hover:not(:disabled) {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.app .btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.app .btn-ghost:hover:not(:disabled) {
+  background: var(--panel2);
+  color: var(--text);
+}
+
+.app .btn-light {
+  background: var(--ivory);
+  border-color: var(--ivory);
+  color: var(--graphite);
+}
+
+.app .btn-light:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.app .btn-outline-light {
+  border-color: rgba(245, 243, 238, 0.55);
+  background: transparent;
+  color: var(--ivory);
+}
+
+.app .btn-outline-light:hover:not(:disabled) {
+  border-color: var(--ivory);
+  background: rgba(245, 243, 238, 0.08);
+}
+
+.app .btn-small {
+  padding: 9px 12px;
+  font-size: 11.5px !important;
+}
+
+.app .btn-block {
+  width: 100%;
+}
+
+.app .text-button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 11.5px var(--sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.app .text-button:hover {
+  color: var(--accent);
+}
+
+.app .text-link {
+  border: 0;
+  border-bottom: 1px solid var(--accent);
+  background: none;
+  padding: 0 0 2px;
+  color: var(--text);
+  font: 600 12.5px var(--sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.app .text-link:hover {
+  color: var(--accent);
+}
+
+/* Form primitives */
+.app .field-label {
+  display: block;
+  margin: 14px 0 6px;
+  padding: 0;
+  font: 500 9.5px var(--mono) !important;
+  letter-spacing: 1.25px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.app .field-label span {
+  opacity: 0.7;
+  margin-left: 5px;
+}
+
+.app .text-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 10px 12px;
+  color: var(--text);
+  font: 500 13px/1.5 var(--sans) !important;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.app .text-input::placeholder {
+  color: var(--muted);
+  opacity: 0.72;
+}
+
+.app .text-input:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.app .text-input:focus {
+  border-color: var(--forest);
+  box-shadow: 0 0 0 2px rgba(36, 59, 53, 0.12);
+}
+
+.app.dark .text-input:focus {
+  border-color: var(--lime);
+  box-shadow: 0 0 0 2px rgba(185, 199, 168, 0.16);
+}
+
+.app .text-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Utility motion */
+@keyframes ms-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ms-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.86); }
+}
+
+@keyframes ms-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.app .spin {
+  animation: ms-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .app *::before,
+  .app *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -611,7 +611,7 @@ Rules: Distinguish clearly in the content what is directly visible in the image 
   // ---------------------------------------------------------------------------
   const pptImagesUpload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 4 * 1024 * 1024, files: 10 },
+    limits: { fileSize: 4 * 1024 * 1024, files: 50 },
     fileFilter: (_req, file, cb) => {
       if (!["image/png", "image/jpeg", "image/webp"].includes(file.mimetype)) {
         cb(new Error("Canva PPT Studio accepts PNG, JPG or WEBP screenshots."));
@@ -621,7 +621,7 @@ Rules: Distinguish clearly in the content what is directly visible in the image 
     },
   });
 
-  app.post("/api/canva-ppt/generate", authenticate, aiLimiter, requireUploadsEnabled, pptImagesUpload.array("images", 10), async (req: AuthRequest, res, next) => {
+  app.post("/api/canva-ppt/generate", authenticate, aiLimiter, requireUploadsEnabled, pptImagesUpload.array("images", 50), async (req: AuthRequest, res, next) => {
     try {
       const files = (req.files as Express.Multer.File[] | undefined) || [];
       if (!files.length) return res.status(400).json({ error: "Upload at least one screenshot of your work." });

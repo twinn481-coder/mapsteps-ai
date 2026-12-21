@@ -173,15 +173,8 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
         caption: "",
       });
     }
-    setShots((prev) => {
-      const remaining = Math.max(0, 10 - prev.length);
-      const picked = created.slice(0, remaining);
-      addedCount = picked.length;
-      if (created.length > remaining) {
-        setError(t("Tối đa 10 ảnh chụp cho mỗi bài thuyết trình.", "Maximum 10 screenshots per presentation.", "每份簡報最多 10 張截圖。"));
-      }
-      return [...prev, ...picked];
-    });
+    addedCount = created.length;
+    setShots((prev) => [...prev, ...created]);
     if (sourceLabel && addedCount > 0) {
       setPasteHint(sourceLabel);
       setTimeout(() => setPasteHint(""), 2600);
@@ -329,23 +322,56 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
     setBusy(true);
     setError("");
     try {
-      const form = new FormData();
-      form.append("title", deckTitle.trim());
-      form.append("software", software);
-      form.append("context", context.trim());
-      form.append("language", "zh-TW");
-      form.append("captions", JSON.stringify(shots.map((s) => s.caption)));
-      for (let i = 0; i < shots.length; i++) {
-        const shot = shots[i];
-        const compressed = await compressForUpload(shot.file);
-        const ext = compressed.type === "image/png" ? "png" : compressed.type === "image/webp" ? "webp" : "jpg";
-        form.append("images", compressed, `step-${i + 1}.${ext}`);
+      const BATCH_SIZE = 8;
+      const mergedSlides: DeckSlide[] = [];
+      let mergedTitle = deckTitle.trim();
+      let mergedSubtitle = "";
+      const sortReasons: string[] = [];
+      let mergedConclusion: GeneratedDeck["conclusion"] | undefined;
+
+      for (let start = 0; start < shots.length; start += BATCH_SIZE) {
+        const batch = shots.slice(start, start + BATCH_SIZE);
+        const form = new FormData();
+        form.append("title", deckTitle.trim());
+        form.append("software", software);
+        form.append("context", context.trim());
+        form.append("language", "zh-TW");
+        form.append("captions", JSON.stringify(batch.map((s) => s.caption)));
+        for (let i = 0; i < batch.length; i++) {
+          const shot = batch[i];
+          const compressed = await compressForUpload(shot.file);
+          const ext = compressed.type === "image/png" ? "png" : compressed.type === "image/webp" ? "webp" : "jpg";
+          form.append("images", compressed, `step-${start + i + 1}.${ext}`);
+        }
+        const response = await api<{ deck: GeneratedDeck }>("/canva-ppt/generate", {
+          method: "POST",
+          body: form,
+        });
+        const part = response.deck;
+        if (start === 0) {
+          mergedTitle = part.deckTitle || mergedTitle;
+          mergedSubtitle = part.subtitle || "";
+        }
+        if (part.sortReason) sortReasons.push(part.sortReason);
+        if (part.conclusion) mergedConclusion = part.conclusion;
+        (part.slides || []).forEach((slide, localIdx) => {
+          const localImageIdx = typeof slide.imageIndex === "number" && slide.imageIndex >= 0 && slide.imageIndex < batch.length ? slide.imageIndex : localIdx;
+          const globalSlideNumber = mergedSlides.length + 1;
+          mergedSlides.push({
+            ...slide,
+            imageIndex: start + localImageIdx,
+            stepTag: `步驟 ${String(globalSlideNumber).padStart(2, "0")}`,
+          });
+        });
       }
-      const response = await api<{ deck: GeneratedDeck }>("/canva-ppt/generate", {
-        method: "POST",
-        body: form,
+
+      setDeck({
+        deckTitle: mergedTitle || `${software} 作業實作流程簡報`,
+        subtitle: mergedSubtitle,
+        sortReason: sortReasons.join(" "),
+        slides: mergedSlides,
+        conclusion: mergedConclusion,
       });
-      setDeck(response.deck);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("Không thể tạo bài thuyết trình. Vui lòng thử lại.", "Could not generate presentation. Please retry.", "無法產生簡報，請重試。"));
     } finally {
@@ -666,13 +692,13 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
               <div className="canva-ppt-card-head">
                 <div>
                   <h3>{t("1. Tải hoặc dán ảnh chụp bài làm (Ctrl+V)", "1. Upload or paste screenshots (Ctrl+V)", "1. 上傳或貼上作業截圖（Ctrl+V）")}</h3>
-                  <small>{t("Tối đa 10 ảnh — chụp màn hình rồi bấm Ctrl+V dán thẳng vào đây", "Up to 10 screenshots — press Ctrl+V anywhere to paste directly", "最多 10 張 — 截圖後直接按 Ctrl+V 即可貼上")}</small>
+                  <small>{t("Không giới hạn số lượng ảnh — sao chép ảnh ở bất kỳ đâu rồi bấm Ctrl+V dán thẳng vào đây", "Unlimited images — copy from anywhere and press Ctrl+V to paste directly", "不限圖片數量 — 從任意位置複製後按 Ctrl+V 即可貼上")}</small>
                 </div>
                 <div className="canva-upload-btns">
-                  <button className="secondary-button" type="button" onClick={() => void pasteFromClipboardButton()} disabled={busy || shots.length >= 10}>
+                  <button className="secondary-button" type="button" onClick={() => void pasteFromClipboardButton()} disabled={busy}>
                     <ClipboardPaste size={15} /> {t("Dán ảnh (Ctrl+V)", "Paste (Ctrl+V)", "貼上截圖")}
                   </button>
-                  <button className="secondary-button" type="button" onClick={() => inputRef.current?.click()} disabled={busy || shots.length >= 10}>
+                  <button className="secondary-button" type="button" onClick={() => inputRef.current?.click()} disabled={busy}>
                     <ImagePlus size={15} /> {t("Chọn tệp", "Add files", "選擇檔案")}
                   </button>
                 </div>

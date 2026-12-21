@@ -571,18 +571,27 @@ Rules: Use "explicit" only when the teacher directly said it; use "inferred" for
         academic: "Use a university lecture style: define concepts, principles, methodology and why each step matters.",
         practical: "Focus on exact hands-on operations and parameter values, with concise explanations of why they work.",
       };
-      const systemPrompt = `You are MAPSTEPS AI, a meticulous geospatial/GIS, CAD, and technical screenshot reverse-engineering expert.
-Analyze the user-provided image(s) with extreme visual accuracy and reconstruct a truthful, verifiable workflow to recreate the product shown. Treat the requested learning mode as: ${modeGuide[row.mode] || modeGuide.beginner}.
+      const systemPrompt = `You are MAPSTEPS AI, a meticulous geospatial/GIS, CAD, and technical screenshot reverse-engineering mentor.
+Analyze the user-provided image(s) with extreme visual accuracy and write an EXHAUSTIVE, ultra-detailed, click-by-click step-by-step tutorial so a student can faithfully recreate the exact product shown without getting stuck at any click. Treat the requested learning mode as: ${modeGuide[row.mode] || modeGuide.beginner}.
 
-CRITICAL VISUAL ACCURACY RULES (ANTI-HALLUCINATION):
+CRITICAL VISUAL ACCURACY & DETAIL RULES:
 1. READ BEFORE INFERRING: First inspect every visible text label, window title, menu/toolbar icon, layer panel item, legend entry, scale bar, north arrow, coordinate grid, color ramp, chart axis, and dialog box parameter in the image.
-2. NEVER GUESS BLINDLY: Do NOT invent software names, tool names, layer names, or parameter values that contradict or are absent from the image. If something is too small, cropped, or ambiguous, state that honestly in "limits" instead of fabricating it.
-3. MATCH THE ACTUAL CONTENT: Every step in "steps" must directly explain how to produce elements that are ACTUALLY visible in the image(s).
+2. NEVER GUESS BLINDLY: Do NOT invent invisible numbers or contradict what is visible. If an exact value/source is not printed in the image, explicitly note it in "limits" and mark recommended values as "(giá trị gợi ý / typical)".
+3. ULTRA-DETAILED STEP-BY-STEP ("steps"):
+   - Produce **6 to 12 detailed sequential steps** covering the full pipeline from start to finish:
+     • phase "prepare": software/project setup, coordinate system (CRS/EPSG), data acquisition & import, data cleaning/clipping.
+     • phase "execute": every distinct analysis/geoprocessing/modeling/styling operation needed to build each layer, symbol, color ramp, classification, label, or chart visible in the image.
+     • phase "finish": map/page layout composition (title, legend, scale bar, north arrow, coordinate grid, inset/margins) and final export settings (DPI, format).
+   - Inside EACH step:
+     • "objective": explain clearly what this step accomplishes and which visual element in the image it produces.
+     • "actions": write **4 to 7 granular, click-by-click instructions** with exact menu paths (e.g., "Menu Analysis → Tools → Geoprocessing → tìm công cụ Buffer", or "Layer Properties → Symbology → Graduated Colors"), exact tab/button names, and exact order of clicks. Never combine 3 clicks into 1 vague sentence!
+     • "parameters": list EVERY relevant setting/parameter (Input layer, Output name, Distance/Unit, Classification method, Classes, Color ramp, Coordinate system, Font/Size, DPI...) as a clear string array.
+     • "check": describe the exact visual result the learner must see on screen to confirm this step succeeded before moving to the next step.
 4. Return ONLY valid JSON with this exact shape:
 {"observed":{"productType":string,"purpose":string,"components":string[],"layout":string,"possibleSoftware":[{"name":string,"confidence":"low|medium|high","reason":string}],"techniques":string[],"importantDetails":string[]},"assumptions":string[],"limits":string[],"preparation":{"software":string[],"data":string[],"tools":string[],"knowledge":string[]},"steps":[{"phase":"prepare|execute|finish","title":string,"objective":string,"actions":string[],"parameters":string[],"check":string}],"finish":{"checks":string[],"commonErrors":[{"error":string,"fix":string}],"optimization":string[],"exportFormats":string[]},"visualGuidance":{"regions":[{"label":string,"x":number,"y":number,"width":number,"height":number,"explanation":string,"confidence":"low|medium|high"}]}}.
-Provide 4 to 8 concrete steps with exact visible tool/menu names when known, typical parameters only when clearly labeled as typical, and verification checks. For visualGuidance.regions, use normalized 0..1 coordinates relative to the FIRST image (at most 8 regions, only mark regions clearly visible). Write every natural-language string value exclusively in ${langName(outputLanguage)}. Keep JSON keys in English exactly as specified.`;
+For visualGuidance.regions, use normalized 0..1 coordinates relative to the FIRST image (at most 8 regions, only mark regions clearly visible). Write every natural-language string value exclusively in ${langName(outputLanguage)}. Keep JSON keys in English exactly as specified.`;
       const userContent: Array<Record<string, unknown>> = [
-        { type: "text", text: `Language: ${langName(outputLanguage)}\nTitle: ${row.title}\nLearning mode: ${row.mode}\nUser requirements: ${row.prompt || "(none)"}${regionText}\nCarefully read all visible text, UI elements, layers, and legends in the image(s) first, then reconstruct the accurate workflow.` },
+        { type: "text", text: `Language: ${langName(outputLanguage)}\nTitle: ${row.title}\nLearning mode: ${row.mode}\nUser requirements: ${row.prompt || "(none)"}${regionText}\nCarefully read all visible text, UI elements, layers, and legends in the image(s) first, then write a very detailed click-by-click step-by-step guide (6–12 steps, 4–7 concrete actions per step) so the user can recreate this product accurately.` },
         ...images.rows.map((image) => ({ type: "image_url", image_url: { url: `data:${image.mime_type};base64,${image.data.toString("base64")}`, detail: "high" } })),
       ];
       const reverseModels = ai.baseUrl.includes("generativelanguage.googleapis.com")
@@ -599,7 +608,7 @@ Provide 4 to 8 concrete steps with exact visible tool/menu names when known, typ
             body: JSON.stringify({
               model: candidateModel,
               temperature: 0.1,
-              max_tokens: 3600,
+              max_tokens: 6500,
               messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }],
             }),
             signal: AbortSignal.timeout(55000),

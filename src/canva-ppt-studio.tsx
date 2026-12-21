@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
@@ -148,21 +149,22 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [pasteHint, setPasteHint] = useState("");
+  const [dragOver, setDragOver] = useState(false);
   const [deck, setDeck] = useState<GeneratedDeck | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  async function addFiles(fileList: FileList | null) {
-    if (!fileList?.length) return;
+  async function addImageFiles(incomingFiles: File[], sourceLabel?: string) {
+    if (!incomingFiles.length) return;
     setError("");
-    const incoming = Array.from(fileList).filter((f) => ["image/png", "image/jpeg", "image/webp"].includes(f.type));
+    const incoming = incomingFiles.filter((f) => ["image/png", "image/jpeg", "image/webp"].includes(f.type));
     if (!incoming.length) {
-      setError(t("Vui lòng chọn ảnh định dạng PNG, JPG hoặc WEBP.", "Please select PNG, JPG or WEBP screenshots.", "請選擇 PNG、JPG 或 WEBP 圖片。"));
+      setError(t("Vui lòng chọn hoặc dán ảnh định dạng PNG, JPG hoặc WEBP.", "Please select or paste PNG, JPG or WEBP screenshots.", "請選擇或貼上 PNG、JPG 或 WEBP 圖片。"));
       return;
     }
-    const remaining = Math.max(0, 10 - shots.length);
-    const picked = incoming.slice(0, remaining);
+    let addedCount = 0;
     const created: UploadedShot[] = [];
-    for (const file of picked) {
+    for (const file of incoming) {
       const previewUrl = await fileToDataUrl(file);
       created.push({
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -171,11 +173,84 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
         caption: "",
       });
     }
-    setShots((prev) => [...prev, ...created]);
-    if (incoming.length > remaining) {
-      setError(t("Tối đa 10 ảnh chụp cho mỗi bài thuyết trình.", "Maximum 10 screenshots per presentation.", "每份簡報最多 10 張截圖。"));
+    setShots((prev) => {
+      const remaining = Math.max(0, 10 - prev.length);
+      const picked = created.slice(0, remaining);
+      addedCount = picked.length;
+      if (created.length > remaining) {
+        setError(t("Tối đa 10 ảnh chụp cho mỗi bài thuyết trình.", "Maximum 10 screenshots per presentation.", "每份簡報最多 10 張截圖。"));
+      }
+      return [...prev, ...picked];
+    });
+    if (sourceLabel && addedCount > 0) {
+      setPasteHint(sourceLabel);
+      setTimeout(() => setPasteHint(""), 2600);
     }
   }
+
+  async function addFiles(fileList: FileList | null) {
+    if (!fileList?.length) return;
+    await addImageFiles(Array.from(fileList));
+  }
+
+  async function pasteFromClipboardButton() {
+    setError("");
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== "function") {
+      setPasteHint(t("Hãy nhấn Ctrl+V trực tiếp trên trang để dán ảnh chụp!", "Press Ctrl+V directly anywhere on this page to paste!", "請直接在此頁面按 Ctrl+V 貼上截圖！"));
+      setTimeout(() => setPasteHint(""), 3000);
+      return;
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      const pasted: File[] = [];
+      let index = 1;
+      for (const item of items) {
+        const imgType = item.types.find((tp) => ["image/png", "image/jpeg", "image/webp"].includes(tp));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          const ext = imgType === "image/jpeg" ? "jpg" : imgType === "image/webp" ? "webp" : "png";
+          pasted.push(new File([blob], `pasted-shot-${Date.now()}-${index++}.${ext}`, { type: imgType }));
+        }
+      }
+      if (!pasted.length) {
+        setError(t("Clipboard hiện chưa có ảnh. Hãy chụp màn hình (Win+Shift+S) rồi bấm Ctrl+V.", "No image found in clipboard. Take a screenshot first, then press Ctrl+V.", "剪貼簿中沒有圖片，請先截圖後再按 Ctrl+V。"));
+        return;
+      }
+      await addImageFiles(pasted, t(`Đã dán ${pasted.length} ảnh chụp từ Clipboard!`, `Pasted ${pasted.length} screenshot(s) from clipboard!`, `已從剪貼簿貼上 ${pasted.length} 張截圖！`));
+    } catch {
+      setPasteHint(t("Hãy nhấn Ctrl+V trực tiếp trên bàn phím để dán ảnh chụp!", "Press Ctrl+V directly on your keyboard to paste!", "請直接按鍵盤 Ctrl+V 貼上截圖！"));
+      setTimeout(() => setPasteHint(""), 3000);
+    }
+  }
+
+  useEffect(() => {
+    if (!signedIn) return;
+    function handlePaste(event: ClipboardEvent) {
+      const items = event.clipboardData?.items;
+      if (!items?.length) return;
+      const pasted: File[] = [];
+      let idx = 1;
+      for (const item of Array.from(items)) {
+        if (item.kind === "file" && ["image/png", "image/jpeg", "image/webp"].includes(item.type)) {
+          const file = item.getAsFile();
+          if (file) {
+            const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png";
+            const named = file.name && file.name !== "image.png" ? file : new File([file], `screenshot-${Date.now()}-${idx++}.${ext}`, { type: file.type });
+            pasted.push(named);
+          }
+        }
+      }
+      if (pasted.length > 0) {
+        event.preventDefault();
+        void addImageFiles(
+          pasted,
+          t(`Đã dán ${pasted.length} ảnh chụp bằng Ctrl+V!`, `Pasted ${pasted.length} screenshot(s) via Ctrl+V!`, `已透過 Ctrl+V 貼上 ${pasted.length} 張截圖！`),
+        );
+      }
+    }
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [signedIn, language]);
 
   function moveShot(index: number, delta: -1 | 1) {
     setShots((prev) => {
@@ -582,12 +657,17 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
             <div className="canva-ppt-card">
               <div className="canva-ppt-card-head">
                 <div>
-                  <h3>{t("1. Tải ảnh chụp bài làm", "1. Upload work screenshots", "1. 上傳作業截圖")}</h3>
-                  <small>{t("Tối đa 10 ảnh (PNG, JPG, WEBP) — sắp xếp đúng thứ tự từng bước", "Up to 10 screenshots (PNG, JPG, WEBP) in step order", "最多 10 張（PNG、JPG、WEBP），依步驟排序")}</small>
+                  <h3>{t("1. Tải hoặc dán ảnh chụp bài làm (Ctrl+V)", "1. Upload or paste screenshots (Ctrl+V)", "1. 上傳或貼上作業截圖（Ctrl+V）")}</h3>
+                  <small>{t("Tối đa 10 ảnh — chụp màn hình rồi bấm Ctrl+V dán thẳng vào đây", "Up to 10 screenshots — press Ctrl+V anywhere to paste directly", "最多 10 張 — 截圖後直接按 Ctrl+V 即可貼上")}</small>
                 </div>
-                <button className="secondary-button" type="button" onClick={() => inputRef.current?.click()} disabled={busy || shots.length >= 10}>
-                  <ImagePlus size={15} /> {t("Thêm ảnh chụp", "Add screenshots", "新增截圖")}
-                </button>
+                <div className="canva-upload-btns">
+                  <button className="secondary-button" type="button" onClick={() => void pasteFromClipboardButton()} disabled={busy || shots.length >= 10}>
+                    <ClipboardPaste size={15} /> {t("Dán ảnh (Ctrl+V)", "Paste (Ctrl+V)", "貼上截圖")}
+                  </button>
+                  <button className="secondary-button" type="button" onClick={() => inputRef.current?.click()} disabled={busy || shots.length >= 10}>
+                    <ImagePlus size={15} /> {t("Chọn tệp", "Add files", "選擇檔案")}
+                  </button>
+                </div>
                 <input
                   ref={inputRef}
                   type="file"
@@ -601,13 +681,32 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
                 />
               </div>
 
-              {shots.length === 0 ? (
-                <button type="button" className="canva-dropzone" onClick={() => inputRef.current?.click()}>
-                  <ImagePlus size={28} />
-                  <b>{t("Nhấn để chọn ảnh chụp màn hình các bước làm bài", "Click to select screenshots of your work steps", "點擊選擇各步驟的作業截圖")}</b>
-                  <span>{t("Hỗ trợ chọn nhiều ảnh cùng lúc (PNG, JPG, WEBP)", "Select multiple screenshots at once (PNG, JPG, WEBP)", "支援一次選取多張圖片（PNG、JPG、WEBP）")}</span>
-                </button>
-              ) : (
+              {pasteHint && <div className="canva-paste-toast" role="status">{pasteHint}</div>}
+
+              <div
+                className={`canva-paste-zone ${dragOver ? "drag-over" : ""} ${shots.length > 0 ? "compact" : ""}`}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  void addFiles(e.dataTransfer.files);
+                }}
+                onClick={() => inputRef.current?.click()}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputRef.current?.click(); } }}
+              >
+                <ClipboardPaste size={shots.length > 0 ? 18 : 28} />
+                <b>
+                  {shots.length > 0
+                    ? t("Nhấn Ctrl+V để dán thêm ảnh chụp, hoặc kéo thả / bấm vào đây", "Press Ctrl+V to paste more screenshots, or drop / click here", "按 Ctrl+V 繼續貼上截圖，或拖曳 / 點擊此處新增")
+                    : t("Chụp màn hình (Win+Shift+S) rồi bấm Ctrl+V dán thẳng vào đây", "Take a screenshot and press Ctrl+V to paste directly here", "截圖後直接按 Ctrl+V 貼到此處")}
+                </b>
+                <span>{t("Hoặc bấm chọn nhiều tệp / kéo thả ảnh PNG, JPG, WEBP vào khung này", "Or click to browse / drag & drop PNG, JPG, WEBP screenshots", "或點擊選取多張 / 拖曳 PNG、JPG、WEBP 圖片至此")}</span>
+              </div>
+
+              {shots.length > 0 && (
                 <div className="canva-shot-list">
                   {shots.map((shot, idx) => (
                     <article className="canva-shot-item" key={shot.id}>

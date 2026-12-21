@@ -571,26 +571,49 @@ Rules: Use "explicit" only when the teacher directly said it; use "inferred" for
         academic: "Use a university lecture style: define concepts, principles, methodology and why each step matters.",
         practical: "Focus on exact hands-on operations and parameter values, with concise explanations of why they work.",
       };
-      const systemPrompt = `You are MAPSTEPS AI, a geospatial/GIS project reverse-engineering expert. Analyze the user-provided image(s) and reconstruct a complete, beginner-followable workflow to create a similar final product. Treat the requested learning mode as: ${modeGuide[row.mode] || modeGuide.beginner}.
-Return ONLY valid JSON with this exact shape:
+      const systemPrompt = `You are MAPSTEPS AI, a meticulous geospatial/GIS, CAD, and technical screenshot reverse-engineering expert.
+Analyze the user-provided image(s) with extreme visual accuracy and reconstruct a truthful, verifiable workflow to recreate the product shown. Treat the requested learning mode as: ${modeGuide[row.mode] || modeGuide.beginner}.
+
+CRITICAL VISUAL ACCURACY RULES (ANTI-HALLUCINATION):
+1. READ BEFORE INFERRING: First inspect every visible text label, window title, menu/toolbar icon, layer panel item, legend entry, scale bar, north arrow, coordinate grid, color ramp, chart axis, and dialog box parameter in the image.
+2. NEVER GUESS BLINDLY: Do NOT invent software names, tool names, layer names, or parameter values that contradict or are absent from the image. If something is too small, cropped, or ambiguous, state that honestly in "limits" instead of fabricating it.
+3. MATCH THE ACTUAL CONTENT: Every step in "steps" must directly explain how to produce elements that are ACTUALLY visible in the image(s).
+4. Return ONLY valid JSON with this exact shape:
 {"observed":{"productType":string,"purpose":string,"components":string[],"layout":string,"possibleSoftware":[{"name":string,"confidence":"low|medium|high","reason":string}],"techniques":string[],"importantDetails":string[]},"assumptions":string[],"limits":string[],"preparation":{"software":string[],"data":string[],"tools":string[],"knowledge":string[]},"steps":[{"phase":"prepare|execute|finish","title":string,"objective":string,"actions":string[],"parameters":string[],"check":string}],"finish":{"checks":string[],"commonErrors":[{"error":string,"fix":string}],"optimization":string[],"exportFormats":string[]},"visualGuidance":{"regions":[{"label":string,"x":number,"y":number,"width":number,"height":number,"explanation":string,"confidence":"low|medium|high"}]}}.
-Rules: Distinguish clearly in the content what is directly visible in the image ("observed"), what is a plausible assumption ("assumptions"), and what cannot be determined from the image ("limits"). Never claim certainty about software or exact workflow when the image lacks evidence; provide multiple possibilities with confidence. Never fabricate results or invisible details. Provide 4 to 8 reconstruction steps with concrete actions, exact tool/menu names when known, typical parameter values only when standard (mark them as typical), and checks after each step. For visualGuidance.regions, use normalized coordinates from 0 to 1 relative to the FIRST image's width/height (x and y are top-left, width and height are region size); include at most 8 regions with short labels and only mark regions you can actually see. Write every natural-language string value exclusively in ${langName(outputLanguage)}. Keep JSON keys in English exactly as specified.`;
+Provide 4 to 8 concrete steps with exact visible tool/menu names when known, typical parameters only when clearly labeled as typical, and verification checks. For visualGuidance.regions, use normalized 0..1 coordinates relative to the FIRST image (at most 8 regions, only mark regions clearly visible). Write every natural-language string value exclusively in ${langName(outputLanguage)}. Keep JSON keys in English exactly as specified.`;
       const userContent: Array<Record<string, unknown>> = [
-        { type: "text", text: `Language: ${langName(outputLanguage)}\nTitle: ${row.title}\nLearning mode: ${row.mode}\nUser requirements: ${row.prompt || "(none)"}${regionText}\nAnalyze the image(s) and reconstruct the workflow.` },
-        ...images.rows.map((image) => ({ type: "image_url", image_url: { url: `data:${image.mime_type};base64,${image.data.toString("base64")}` } })),
+        { type: "text", text: `Language: ${langName(outputLanguage)}\nTitle: ${row.title}\nLearning mode: ${row.mode}\nUser requirements: ${row.prompt || "(none)"}${regionText}\nCarefully read all visible text, UI elements, layers, and legends in the image(s) first, then reconstruct the accurate workflow.` },
+        ...images.rows.map((image) => ({ type: "image_url", image_url: { url: `data:${image.mime_type};base64,${image.data.toString("base64")}`, detail: "high" } })),
       ];
-      const response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${ai.apiKey}` },
-        body: JSON.stringify({
-          model: ai.visionModel,
-          temperature: 0.2,
-          max_tokens: 3600,
-          messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }],
-        }),
-        signal: AbortSignal.timeout(60000),
-      });
-      if (!response.ok) return res.status(502).json({ error: providerErrorDetail(response.status, await response.text().catch(() => "")) });
+      const reverseModels = ai.baseUrl.includes("generativelanguage.googleapis.com")
+        ? Array.from(new Set([ai.visionModel, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"].filter(Boolean)))
+        : [ai.visionModel];
+      let response: globalThis.Response | null = null;
+      let usedReverseModel = ai.visionModel;
+      for (const candidateModel of reverseModels) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          usedReverseModel = candidateModel;
+          response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${ai.apiKey}` },
+            body: JSON.stringify({
+              model: candidateModel,
+              temperature: 0.1,
+              max_tokens: 3600,
+              messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }],
+            }),
+            signal: AbortSignal.timeout(55000),
+          });
+          if (response.ok) break;
+          if (response.status === 503 || response.status === 429) {
+            await new Promise((r) => setTimeout(r, 1200));
+            continue;
+          }
+          break;
+        }
+        if (response?.ok) break;
+      }
+      if (!response || !response.ok) return res.status(502).json({ error: providerErrorDetail(response?.status || 503, await response?.text().catch(() => "") || "") });
       const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
       const raw = payload.choices?.[0]?.message?.content;
       if (!raw) return res.status(502).json({ error: "AI provider returned an empty analysis." });
@@ -601,7 +624,7 @@ Rules: Distinguish clearly in the content what is directly visible in the image 
         "UPDATE reverse_analyses SET result=$3::jsonb,mode=$4,prompt=$5,language=$6,regions=$7::jsonb,updated_at=now() WHERE id=$1 AND user_id=$2",
         [req.params.id, req.userId, JSON.stringify(result), row.mode, row.prompt, outputLanguage, JSON.stringify(regions)],
       );
-      await insertUsage(req.userId!, row.project_id, ai.visionModel, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0);
+      await insertUsage(req.userId!, row.project_id, usedReverseModel, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0);
       res.json({ analysis: { ...row, result, language: outputLanguage, regions } });
     } catch (error) { next(error); }
   });
@@ -706,12 +729,12 @@ Strict Rules:
         },
         ...files.map((file) => ({
           type: "image_url",
-          image_url: { url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`, detail: "low" },
+          image_url: { url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`, detail: "high" },
         })),
       ];
 
       const modelsToTry = ai.baseUrl.includes("generativelanguage.googleapis.com")
-        ? Array.from(new Set([ai.visionModel, "gemini-flash-lite-latest", "gemini-flash-latest"].filter(Boolean)))
+        ? Array.from(new Set([ai.visionModel, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"].filter(Boolean)))
         : [ai.visionModel];
 
       let response: globalThis.Response | null = null;

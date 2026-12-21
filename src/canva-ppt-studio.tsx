@@ -118,7 +118,7 @@ async function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-async function compressForUpload(file: File, maxDim = 768, quality = 0.72): Promise<Blob> {
+async function compressForUpload(file: File, maxDim = 1280, quality = 0.85): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));

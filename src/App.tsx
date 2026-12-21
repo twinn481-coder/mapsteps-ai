@@ -312,7 +312,7 @@ export default function App() {
   const [focusAnalysisId, setFocusAnalysisId] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [notice, setNotice] = useState("");
-  const [dark, setDark] = useState(()=>localStorage.getItem("mapsteps_theme")==="dark");
+  const [dark, setDark] = useState(()=>localStorage.getItem("mapsteps_theme")!=="light");
   const [collapsed, setCollapsed] = useState(false);
   const [title, setTitle] = useState("");
   const [software, setSoftware] = useState("AI auto-detect");

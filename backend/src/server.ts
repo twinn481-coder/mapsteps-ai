@@ -110,7 +110,9 @@ async function resolveAiConfig(userId?:string):Promise<AiConfig>{
       console.error("AI credential lookup failed; trying shared credential.",error);
     }
   }
-  return (await sharedAiConfig()) || envAiConfig();
+  const envConfig=envAiConfig();
+  if(envConfig.source==="server")return envConfig;
+  return (await sharedAiConfig()) || envConfig;
 }
 function aiMissingVars(config:AiConfig,needVision=false){
   const missing:string[]=[];

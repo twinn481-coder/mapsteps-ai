@@ -336,16 +336,55 @@ export function registerLearningRoutes(app: Express, deps: Deps) {
       const ai = await resolveAiConfig(req.userId!);
       const missing = aiMissingVars(ai);
       if (missing.length) return res.status(503).json({ error: `AI provider is not configured. Missing: ${missing.join(", ")}.`, missing });
-      const systemPrompt = `You are an expert study-notes assistant. Analyze ONLY the lecture transcript below and return valid JSON matching this exact shape:
+      const officialResourcesGuide = [
+        "- Taiwan Government Open Data: https://data.gov.tw/",
+        "- SEGIS Taiwan Socio-Economic GIS (人口/村里/鄉鎮): https://segis.moi.gov.tw/",
+        "- TGOS Taiwan Geospatial Portal: https://www.tgos.tw/",
+        "- NLSC Taiwan Land Surveying: https://maps.nlsc.gov.tw/",
+        "- USGS EarthExplorer (Landsat/DEM): https://earthexplorer.usgs.gov/",
+        "- Copernicus Data Space (Sentinel/DEM): https://dataspace.copernicus.eu/",
+        "- NASA Earthdata Search: https://search.earthdata.nasa.gov/",
+        "- OpenTopography (DEM/LiDAR): https://portal.opentopography.org/dataCatalog",
+        "- Geofabrik OpenStreetMap: https://download.geofabrik.de/",
+        "- Natural Earth: https://www.naturalearthdata.com/downloads/",
+        "- ArcGIS Pro Official Documentation: https://pro.arcgis.com/en/pro-app/latest/help/main/welcome-to-the-arcgis-pro-app-help.htm",
+        "- QGIS Official User Manual: https://docs.qgis.org/latest/en/docs/user_manual/",
+      ].join("\n");
+      const systemPrompt = `You are an expert study-notes and technical workflow mentor. Analyze the lecture transcript below and return valid JSON matching this exact shape:
 {"summary":string,"keyPoints":[{"text":string,"timestamps":string[],"basis":"explicit|inferred"}],"terms":[{"term":string,"explanation":string,"timestamps":string[],"basis":"explicit|inferred"}],"methods":[{"name":string,"description":string,"steps":string[],"timestamps":string[],"basis":"explicit|inferred"}],"assignments":[{"task":string,"deadline":string|null,"notes":string,"timestamps":string[],"basis":"explicit|inferred"}],"examPreparation":[{"topic":string,"why":string,"timestamps":string[],"basis":"explicit_emphasis|inferred"}]}.
-Rules: Use "explicit" only when the teacher directly said it; use "inferred" for AI conclusions. Use "explicit_emphasis" only when the teacher directly stressed that topic as important; otherwise use "inferred". Never invent facts, deadlines, formulas or quotes. If something is unclear write "[unclear]" and do not fill it in. Assignments must only be tasks the teacher actually gave; deadline is null if not stated. Distinguish AI reasoning from the teacher's words. Write every natural-language value exclusively in ${langName(outputLanguage)}. Keep it concise but useful. Transcript:\n${transcriptText}`;
-      const response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${ai.apiKey}` },
-        body: JSON.stringify({ model: ai.model, temperature: 0.2, max_tokens: 3200, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: `Language: ${langName(outputLanguage)}\nLecture: ${lecture.rows[0].title}` }] }),
-        signal: AbortSignal.timeout(60000),
-      });
-      if (!response.ok) return res.status(502).json({ error: providerErrorDetail(response.status, await response.text().catch(() => "")) });
+Rules:
+- In "methods", break down EVERY workflow, procedure, formula, or software operation taught in the lecture into **very detailed, step-by-step ordered instructions** inside "steps" (4 to 8 concrete click-by-click actions naming exact tools, menus, parameters, and checks).
+- Whenever the lecture mentions datasets, shapefiles, satellite imagery, census/population data, or GIS software, include the exact verified download/documentation URL(s) from the OFFICIAL RESOURCES list below inside the relevant "methods.steps" and "assignments.notes" (never invent or guess URLs!).
+- Use "explicit" only when the teacher directly said it; use "inferred" for AI clarifications/elaborations. Never invent deadlines or fake quotes. If something is unclear write "[unclear]".
+- Write every natural-language value exclusively in ${langName(outputLanguage)}.
+OFFICIAL RESOURCES (only copy URLs from this list):
+${officialResourcesGuide}
+Transcript:
+${transcriptText}`;
+      const noteModels = ai.baseUrl.includes("generativelanguage.googleapis.com")
+        ? Array.from(new Set([ai.model, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"].filter(Boolean)))
+        : [ai.model];
+      let response: globalThis.Response | null = null;
+      let usedNoteModel = ai.model;
+      for (const candidateModel of noteModels) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          usedNoteModel = candidateModel;
+          response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${ai.apiKey}` },
+            body: JSON.stringify({ model: candidateModel, temperature: 0.2, max_tokens: 5500, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: `Language: ${langName(outputLanguage)}\nLecture: ${lecture.rows[0].title}` }] }),
+            signal: AbortSignal.timeout(60000),
+          });
+          if (response.ok) break;
+          if (response.status === 503 || response.status === 429) {
+            await new Promise((r) => setTimeout(r, 1200));
+            continue;
+          }
+          break;
+        }
+        if (response?.ok) break;
+      }
+      if (!response || !response.ok) return res.status(502).json({ error: providerErrorDetail(response?.status || 503, await response?.text().catch(() => "") || "") });
       const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
       const raw = payload.choices?.[0]?.message?.content;
       if (!raw) return res.status(502).json({ error: "AI provider returned an empty notes response." });
@@ -353,7 +392,7 @@ Rules: Use "explicit" only when the teacher directly said it; use "inferred" for
       try { notes = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); }
       catch { return res.status(502).json({ error: "AI returned invalid study-notes JSON. Please retry." }); }
       await query("UPDATE lectures SET notes=$3::jsonb,notes_language=$4,notes_updated_at=now(),updated_at=now() WHERE id=$1 AND user_id=$2", [req.params.id, req.userId, JSON.stringify(notes), outputLanguage]);
-      await insertUsage(req.userId!, lecture.rows[0].project_id, ai.model, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0);
+      await insertUsage(req.userId!, lecture.rows[0].project_id, usedNoteModel, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0);
       res.json({ notes, notesLanguage: outputLanguage });
     } catch (error) { next(error); }
   });

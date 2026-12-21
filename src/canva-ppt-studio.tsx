@@ -226,17 +226,25 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
   useEffect(() => {
     if (!signedIn) return;
     function handlePaste(event: ClipboardEvent) {
-      const items = event.clipboardData?.items;
-      if (!items?.length) return;
       const pasted: File[] = [];
       let idx = 1;
-      for (const item of Array.from(items)) {
-        if (item.kind === "file" && ["image/png", "image/jpeg", "image/webp"].includes(item.type)) {
-          const file = item.getAsFile();
-          if (file) {
-            const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png";
-            const named = file.name && file.name !== "image.png" ? file : new File([file], `screenshot-${Date.now()}-${idx++}.${ext}`, { type: file.type });
-            pasted.push(named);
+      const items = event.clipboardData?.items;
+      if (items?.length) {
+        for (const item of Array.from(items)) {
+          if (item.kind === "file" && ["image/png", "image/jpeg", "image/webp"].includes(item.type)) {
+            const file = item.getAsFile();
+            if (file) {
+              const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png";
+              const named = file.name && file.name !== "image.png" ? file : new File([file], `pasted-image-${Date.now()}-${idx++}.${ext}`, { type: file.type });
+              pasted.push(named);
+            }
+          }
+        }
+      }
+      if (!pasted.length && event.clipboardData?.files?.length) {
+        for (const file of Array.from(event.clipboardData.files)) {
+          if (["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+            pasted.push(file);
           }
         }
       }
@@ -244,7 +252,7 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
         event.preventDefault();
         void addImageFiles(
           pasted,
-          t(`Đã dán ${pasted.length} ảnh chụp bằng Ctrl+V!`, `Pasted ${pasted.length} screenshot(s) via Ctrl+V!`, `已透過 Ctrl+V 貼上 ${pasted.length} 張截圖！`),
+          t(`Đã dán ${pasted.length} ảnh bằng Ctrl+V!`, `Pasted ${pasted.length} image(s) via Ctrl+V!`, `已透過 Ctrl+V 貼上 ${pasted.length} 張圖片！`),
         );
       }
     }
@@ -700,8 +708,8 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
                 <ClipboardPaste size={shots.length > 0 ? 18 : 28} />
                 <b>
                   {shots.length > 0
-                    ? t("Nhấn Ctrl+V để dán thêm ảnh chụp, hoặc kéo thả / bấm vào đây", "Press Ctrl+V to paste more screenshots, or drop / click here", "按 Ctrl+V 繼續貼上截圖，或拖曳 / 點擊此處新增")
-                    : t("Chụp màn hình (Win+Shift+S) rồi bấm Ctrl+V dán thẳng vào đây", "Take a screenshot and press Ctrl+V to paste directly here", "截圖後直接按 Ctrl+V 貼到此處")}
+                    ? t("Sao chép ảnh từ bất kỳ đâu rồi bấm Ctrl+V để dán thêm, hoặc kéo thả / bấm vào đây", "Copy any image from anywhere and press Ctrl+V to paste more, or drop / click here", "從任意位置複製圖片後按 Ctrl+V 貼上，或拖曳 / 點擊此處新增")
+                    : t("Sao chép ảnh từ bất kỳ đâu (web, Zalo, Word, thư mục, chụp màn hình...) rồi bấm Ctrl+V dán thẳng vào đây", "Copy any image from anywhere (web, docs, files, screenshots...) and press Ctrl+V to paste here", "從任意位置複製圖片（網頁、文件、資料夾、截圖…）後直接按 Ctrl+V 貼到此處")}
                 </b>
                 <span>{t("Hoặc bấm chọn nhiều tệp / kéo thả ảnh PNG, JPG, WEBP vào khung này", "Or click to browse / drag & drop PNG, JPG, WEBP screenshots", "或點擊選取多張 / 拖曳 PNG、JPG、WEBP 圖片至此")}</span>
               </div>

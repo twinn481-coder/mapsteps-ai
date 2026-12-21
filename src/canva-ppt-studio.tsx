@@ -117,7 +117,7 @@ async function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-async function compressForUpload(file: File, maxDim = 1200, quality = 0.8): Promise<Blob> {
+async function compressForUpload(file: File, maxDim = 768, quality = 0.72): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
@@ -194,6 +194,44 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
 
   function updateCaption(id: string, caption: string) {
     setShots((prev) => prev.map((item) => (item.id === id ? { ...item, caption } : item)));
+  }
+
+  function generateZeroTokenDeck() {
+    if (!shots.length) {
+      setError(t("Hãy tải lên ít nhất 1 ảnh chụp bài làm trước.", "Upload at least one work screenshot first.", "請先上傳至少 1 張作業截圖。"));
+      return;
+    }
+    setError("");
+    const baseTitle = deckTitle.trim() || `${software} 作業實作流程簡報`;
+    const localDeck: GeneratedDeck = {
+      deckTitle: baseTitle,
+      subtitle: context.trim() || `使用 ${software} 完成之實作步驟與截圖彙整`,
+      sortReason: "已依目前上傳順序直接建立簡報（0 Token 離線模式，未呼叫 AI API）。",
+      slides: shots.map((shot, idx) => ({
+        imageIndex: idx,
+        stepTag: `步驟 ${String(idx + 1).padStart(2, "0")}`,
+        title: shot.caption.trim() || `實作步驟 ${idx + 1}`,
+        imageCaption: shot.caption.trim() || `第 ${idx + 1} 張實作截圖（${shot.file.name}）`,
+        summary: shot.caption.trim() || `展示第 ${idx + 1} 步驟之 ${software} 操作畫面與進度。`,
+        howToSteps: [
+          shot.caption.trim() || `開啟 ${software} 並依截圖設定執行第 ${idx + 1} 步驟`,
+          "確認圖層、參數與輸出結果與本頁截圖一致",
+          "儲存目前進度並銜接下一步驟",
+        ],
+        bullets: [],
+        technicalNote: `軟體工具：${software} · 原始檔名：${shot.file.name}`,
+        speakerNotes: `此頁說明第 ${idx + 1} 步驟的操作畫面與結果，可於 Canva 匯入後自由補充細節。`,
+      })),
+      conclusion: {
+        title: "總結與核心成果",
+        keyTakeaways: [
+          `共整理 ${shots.length} 個 ${software} 實作步驟與對應截圖`,
+          "所有圖片與繁體中文說明已排版完成，可直接匯入 Canva 編輯",
+        ],
+        nextSteps: "匯入 Canva 後可依簡報需求微調字體、配色與補充口頭說明。",
+      },
+    };
+    setDeck(localDeck);
   }
 
   async function generatePresentation() {
@@ -647,12 +685,16 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
 
               {error && <div className="canva-ppt-error" role="alert">{error}</div>}
 
-              <div className="canva-ppt-generate-bar">
+              <div className="canva-ppt-generate-bar" style={{ gap: "10px", flexWrap: "wrap" }}>
+                <button className="secondary-button" type="button" disabled={busy || !shots.length} onClick={generateZeroTokenDeck}>
+                  <Presentation size={15} />
+                  {t("Tạo nhanh không tốn token (0 token)", "Instant 0-token PPT (No AI)", "快速建立（0 Token 免消耗）")}
+                </button>
                 <button className="primary-button" type="button" disabled={busy || !shots.length} onClick={() => void generatePresentation()}>
                   {busy ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
                   {busy
                     ? t("AI đang phân tích ảnh & dựng slide...", "Analyzing screenshots & building slides...", "AI 正在分析截圖並建立簡報...")
-                    : t(`Tạo bài PPT từ ${shots.length} ảnh chụp`, `Generate PPT from ${shots.length} screenshot(s)`, `從 ${shots.length} 張截圖產生簡報`)}
+                    : t(`AI tự sắp xếp & viết 繁體中文 (${shots.length} ảnh · tiết kiệm token)`, `AI Auto-sort & Write 繁體中文 (${shots.length} shots · low token)`, `AI 自動排序並撰寫繁體中文（${shots.length} 張 · 省 Token）`)}
                 </button>
               </div>
             </div>

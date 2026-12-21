@@ -651,7 +651,7 @@ Strict Rules:
         },
         ...files.map((file) => ({
           type: "image_url",
-          image_url: { url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}` },
+          image_url: { url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`, detail: "low" },
         })),
       ];
 
@@ -661,7 +661,7 @@ Strict Rules:
         body: JSON.stringify({
           model: ai.visionModel,
           temperature: 0.2,
-          max_tokens: 4000,
+          max_tokens: 2200,
           messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }],
         }),
         signal: AbortSignal.timeout(60000),

@@ -182,42 +182,97 @@ export function registerLearningRoutes(app: Express, deps: Deps) {
       const missing = aiMissingVars(ai);
       if (missing.length) return res.status(503).json({ error: `AI provider is not configured. Missing: ${missing.join(", ")}.`, missing });
       const model = process.env.AI_TRANSCRIBE_MODEL || "whisper-1";
-      const form = new FormData();
       const type = req.file.mimetype || "audio/webm";
       const extension = type.includes("wav") ? "wav" : type.includes("mpeg") ? "mp3" : type.includes("mp4") || type.includes("m4a") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
-      form.append("file", new Blob([new Uint8Array(req.file.buffer)], { type }), `chunk-${fields.chunkIndex}.${extension}`);
-      form.append("model", model);
-      form.append("language", sttLanguage(lecture.rows[0].language));
-      form.append("response_format", "verbose_json");
-      form.append("temperature", "0");
-      form.append("timestamp_granularities[]", "segment");
-      form.append("prompt", `Technical lecture in ${langName(lecture.rows[0].language)}. Multiple speakers may talk; transcribe everyone. Preserve technical terms, software names, formulas and proper nouns.`);
-      let response: globalThis.Response;
-      try {
-        response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/audio/transcriptions`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${ai.apiKey}` },
-          body: form,
-          signal: AbortSignal.timeout(60000),
-        });
-      } catch (error) {
-        await query(
-          "INSERT INTO lecture_chunks(lecture_id,user_id,chunk_index,start_ms,duration_ms,status,error) VALUES($1,$2,$3,$4,$5,'failed',$6) ON CONFLICT(lecture_id,chunk_index) DO UPDATE SET status='failed',error=$6,updated_at=now()",
-          [req.params.id, req.userId, fields.chunkIndex, fields.startMs, fields.durationMs, errorMessage(error)],
-        );
-        return res.status(502).json({ error: `Speech-to-text provider could not be reached: ${errorMessage(error)}` });
-      }
-      if (!response.ok) {
-        const raw = await response.text().catch(() => "");
-        const detail = providerErrorDetail(response.status, raw);
-        await query(
-          "INSERT INTO lecture_chunks(lecture_id,user_id,chunk_index,start_ms,duration_ms,status,error) VALUES($1,$2,$3,$4,$5,'failed',$6) ON CONFLICT(lecture_id,chunk_index) DO UPDATE SET status='failed',error=$6,updated_at=now()",
-          [req.params.id, req.userId, fields.chunkIndex, fields.startMs, fields.durationMs, detail],
-        );
-        return res.status(502).json({ error: detail });
-      }
       let payload: { text?: string; duration?: number; segments?: Array<{ start?: number; end?: number; text?: string }> } = {};
-      try { payload = await response.json(); } catch { return res.status(502).json({ error: "Speech-to-text provider returned invalid JSON." }); }
+      let usedModel = model;
+
+      if (ai.baseUrl.includes("generativelanguage.googleapis.com")) {
+        usedModel = ai.model || "gemini-3.5-flash-lite";
+        const cleanMime = type.split(";")[0].trim() || "audio/webm";
+        let geminiResp: globalThis.Response;
+        try {
+          geminiResp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(usedModel)}:generateContent?key=${encodeURIComponent(ai.apiKey)}`,
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    role: "user",
+                    parts: [
+                      {
+                        text: `Transcribe this technical lecture audio accurately in ${langName(lecture.rows[0].language)}. Preserve technical terms, software names, formulas and proper nouns. Return ONLY the plain transcript text (no markdown, no commentary). If the audio has no intelligible speech, return an empty string.`,
+                      },
+                      {
+                        inline_data: {
+                          mime_type: cleanMime,
+                          data: req.file.buffer.toString("base64"),
+                        },
+                      },
+                    ],
+                  },
+                ],
+                generationConfig: { temperature: 0 },
+              }),
+              signal: AbortSignal.timeout(60000),
+            },
+          );
+        } catch (error) {
+          await query(
+            "INSERT INTO lecture_chunks(lecture_id,user_id,chunk_index,start_ms,duration_ms,status,error) VALUES($1,$2,$3,$4,$5,'failed',$6) ON CONFLICT(lecture_id,chunk_index) DO UPDATE SET status='failed',error=$6,updated_at=now()",
+            [req.params.id, req.userId, fields.chunkIndex, fields.startMs, fields.durationMs, errorMessage(error)],
+          );
+          return res.status(502).json({ error: `Speech-to-text provider could not be reached: ${errorMessage(error)}` });
+        }
+        if (!geminiResp.ok) {
+          const raw = await geminiResp.text().catch(() => "");
+          const detail = providerErrorDetail(geminiResp.status, raw);
+          await query(
+            "INSERT INTO lecture_chunks(lecture_id,user_id,chunk_index,start_ms,duration_ms,status,error) VALUES($1,$2,$3,$4,$5,'failed',$6) ON CONFLICT(lecture_id,chunk_index) DO UPDATE SET status='failed',error=$6,updated_at=now()",
+            [req.params.id, req.userId, fields.chunkIndex, fields.startMs, fields.durationMs, detail],
+          );
+          return res.status(502).json({ error: detail });
+        }
+        const geminiJson = await geminiResp.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+        const text = (geminiJson.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join(" ").trim();
+        payload = { text, duration: Math.round(fields.durationMs / 1000) };
+      } else {
+        const form = new FormData();
+        form.append("file", new Blob([new Uint8Array(req.file.buffer)], { type }), `chunk-${fields.chunkIndex}.${extension}`);
+        form.append("model", model);
+        form.append("language", sttLanguage(lecture.rows[0].language));
+        form.append("response_format", "verbose_json");
+        form.append("temperature", "0");
+        form.append("timestamp_granularities[]", "segment");
+        form.append("prompt", `Technical lecture in ${langName(lecture.rows[0].language)}. Multiple speakers may talk; transcribe everyone. Preserve technical terms, software names, formulas and proper nouns.`);
+        let response: globalThis.Response;
+        try {
+          response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/audio/transcriptions`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${ai.apiKey}` },
+            body: form,
+            signal: AbortSignal.timeout(60000),
+          });
+        } catch (error) {
+          await query(
+            "INSERT INTO lecture_chunks(lecture_id,user_id,chunk_index,start_ms,duration_ms,status,error) VALUES($1,$2,$3,$4,$5,'failed',$6) ON CONFLICT(lecture_id,chunk_index) DO UPDATE SET status='failed',error=$6,updated_at=now()",
+            [req.params.id, req.userId, fields.chunkIndex, fields.startMs, fields.durationMs, errorMessage(error)],
+          );
+          return res.status(502).json({ error: `Speech-to-text provider could not be reached: ${errorMessage(error)}` });
+        }
+        if (!response.ok) {
+          const raw = await response.text().catch(() => "");
+          const detail = providerErrorDetail(response.status, raw);
+          await query(
+            "INSERT INTO lecture_chunks(lecture_id,user_id,chunk_index,start_ms,duration_ms,status,error) VALUES($1,$2,$3,$4,$5,'failed',$6) ON CONFLICT(lecture_id,chunk_index) DO UPDATE SET status='failed',error=$6,updated_at=now()",
+            [req.params.id, req.userId, fields.chunkIndex, fields.startMs, fields.durationMs, detail],
+          );
+          return res.status(502).json({ error: detail });
+        }
+        try { payload = await response.json(); } catch { return res.status(502).json({ error: "Speech-to-text provider returned invalid JSON." }); }
+      }
       const transcript = (payload.text || "").trim();
       const baseOffset = fields.startMs;
       const fallbackDuration = fields.durationMs || Math.round((payload.duration || 0) * 1000);
@@ -237,7 +292,7 @@ export function registerLearningRoutes(app: Express, deps: Deps) {
         [req.params.id, req.userId, fields.chunkIndex, fields.startMs, fallbackDuration, transcript, JSON.stringify(segments), req.file.buffer, type, req.file.size],
       );
       const estimatedTokens = Math.max(1, Math.ceil(Math.max(fallbackDuration, 1) / 1000 * 10));
-      await insertUsage(req.userId!, lecture.rows[0].project_id, model, estimatedTokens, 0);
+      await insertUsage(req.userId!, lecture.rows[0].project_id, usedModel, estimatedTokens, 0);
       await query("UPDATE lectures SET updated_at=now() WHERE id=$1 AND user_id=$2", [req.params.id, req.userId]);
       res.status(201).json({ chunk: saved.rows[0] });
     } catch (error) {

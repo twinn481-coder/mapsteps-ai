@@ -33,7 +33,9 @@ type DeckSlide = {
   imageIndex: number;
   stepTag: string;
   title: string;
+  imageCaption?: string;
   summary: string;
+  howToSteps?: string[];
   bullets: string[];
   technicalNote: string;
   speakerNotes: string;
@@ -42,6 +44,7 @@ type DeckSlide = {
 type GeneratedDeck = {
   deckTitle: string;
   subtitle: string;
+  sortReason?: string;
   slides: DeckSlide[];
   conclusion?: {
     title: string;
@@ -209,7 +212,7 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
       form.append("title", deckTitle.trim());
       form.append("software", software);
       form.append("context", context.trim());
-      form.append("language", language);
+      form.append("language", "zh-TW");
       form.append("captions", JSON.stringify(shots.map((s) => s.caption)));
       for (let i = 0; i < shots.length; i++) {
         const shot = shots[i];
@@ -266,7 +269,7 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
         color: theme.accent,
         fontFace: "Arial",
       });
-      cover.addText(deck.deckTitle || t("Báo cáo quy trình thực hành", "Workflow Presentation", "實作流程簡報"), {
+      cover.addText(deck.deckTitle || "作業實作流程簡報", {
         x: 0.9,
         y: 1.95,
         w: 11.4,
@@ -274,7 +277,7 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
         fontSize: 38,
         bold: true,
         color: theme.text,
-        fontFace: "Arial",
+        fontFace: "Microsoft JhengHei",
         valign: "top",
       });
       cover.addText(deck.subtitle || "", {
@@ -284,29 +287,29 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
         h: 1.2,
         fontSize: 17,
         color: theme.muted,
-        fontFace: "Arial",
+        fontFace: "Microsoft JhengHei",
         valign: "top",
       });
-      cover.addText(`${shots.length} ${t("ảnh chụp quy trình · Sẵn sàng chỉnh sửa trên Canva", "workflow screenshots · Ready to edit in Canva", "張流程截圖 · 可直接於 Canva 編輯")}`, {
+      cover.addText(`共 ${shots.length} 張實作截圖 · 自動依流程排序與標註 · 可直接匯入 Canva 編輯`, {
         x: 0.9,
         y: 6.45,
         w: 10.5,
         h: 0.4,
         fontSize: 11,
         color: theme.muted,
-        fontFace: "Arial",
+        fontFace: "Microsoft JhengHei",
       });
 
-      // 2. Step Slides (each with embedded screenshot!)
+      // 2. Step Slides (auto-sorted, each with embedded screenshot + Traditional Chinese caption & how-to steps!)
       deck.slides.forEach((slide, idx) => {
         const s = pptx.addSlide();
         s.background = { color: theme.bg };
 
         // Header bar
-        s.addText(slide.stepTag || `${t("BƯỚC", "STEP", "步驟")} ${String(idx + 1).padStart(2, "0")}`, {
+        s.addText(slide.stepTag || `步驟 ${String(idx + 1).padStart(2, "0")}`, {
           x: 0.6,
-          y: 0.38,
-          w: 3.0,
+          y: 0.36,
+          w: 2.6,
           h: 0.34,
           fontSize: 11,
           bold: true,
@@ -314,36 +317,36 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
           fill: { color: theme.primary },
           align: "center",
           valign: "middle",
-          fontFace: "Arial",
+          fontFace: "Microsoft JhengHei",
         });
         s.addText(`${idx + 1} / ${deck.slides.length}`, {
           x: 11.4,
-          y: 0.38,
+          y: 0.36,
           w: 1.3,
           h: 0.34,
           fontSize: 11,
           color: theme.muted,
           align: "right",
           valign: "middle",
-          fontFace: "Arial",
+          fontFace: "Microsoft JhengHei",
         });
         s.addText(slide.title, {
           x: 0.6,
-          y: 0.85,
+          y: 0.82,
           w: 12.1,
-          h: 0.65,
-          fontSize: 24,
+          h: 0.62,
+          fontSize: 23,
           bold: true,
           color: theme.text,
-          fontFace: "Arial",
+          fontFace: "Microsoft JhengHei",
         });
 
-        // Left: Screenshot card + actual image
+        // Left: Screenshot card + actual image + auto caption underneath
         s.addShape(pptx.ShapeType.rect, {
           x: 0.6,
-          y: 1.65,
-          w: 6.55,
-          h: 4.95,
+          y: 1.56,
+          w: 6.45,
+          h: 4.5,
           fill: { color: theme.card },
           line: { color: theme.border, width: 1 },
         });
@@ -352,58 +355,81 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
           s.addImage({
             data: shot.previewUrl,
             x: 0.72,
-            y: 1.77,
-            w: 6.31,
-            h: 4.71,
-            sizing: { type: "contain", w: 6.31, h: 4.71 },
+            y: 1.68,
+            w: 6.21,
+            h: 4.26,
+            sizing: { type: "contain", w: 6.21, h: 4.26 },
+          });
+        }
+        if (slide.imageCaption) {
+          s.addText(`圖片說明：${slide.imageCaption}`, {
+            x: 0.6,
+            y: 6.14,
+            w: 6.45,
+            h: 0.75,
+            fontSize: 10.5,
+            color: theme.muted,
+            fontFace: "Microsoft JhengHei",
+            valign: "top",
           });
         }
 
-        // Right: Summary + Bullets + Technical Note
+        // Right: Summary + How-to Steps matching the screenshot + Technical Note
         s.addShape(pptx.ShapeType.rect, {
-          x: 7.4,
-          y: 1.65,
-          w: 5.33,
-          h: 4.95,
+          x: 7.28,
+          y: 1.56,
+          w: 5.45,
+          h: 5.33,
           fill: { color: theme.card },
           line: { color: theme.border, width: 1 },
         });
         if (slide.summary) {
           s.addText(slide.summary, {
-            x: 7.65,
-            y: 1.85,
-            w: 4.85,
-            h: 0.85,
-            fontSize: 13.5,
+            x: 7.52,
+            y: 1.74,
+            w: 4.98,
+            h: 0.78,
+            fontSize: 12.5,
             bold: true,
             color: theme.text,
-            fontFace: "Arial",
+            fontFace: "Microsoft JhengHei",
             valign: "top",
           });
         }
-        const bulletRows = (slide.bullets || []).filter(Boolean).map((item) => ({
-          text: item,
-          options: { bullet: true, paraSpaceAfter: 8, fontSize: 13, color: theme.text, fontFace: "Arial" },
+        s.addText("對應此圖之操作步驟", {
+          x: 7.52,
+          y: 2.56,
+          w: 4.98,
+          h: 0.3,
+          fontSize: 11,
+          bold: true,
+          color: theme.accent,
+          fontFace: "Microsoft JhengHei",
+        });
+        const stepLines = (slide.howToSteps?.length ? slide.howToSteps : slide.bullets || []).filter(Boolean);
+        const stepRows = stepLines.map((item, sIdx) => ({
+          text: `${sIdx + 1}. ${item}`,
+          options: { paraSpaceAfter: 7, fontSize: 12, color: theme.text, fontFace: "Microsoft JhengHei" },
         }));
-        if (bulletRows.length) {
-          s.addText(bulletRows, {
-            x: 7.65,
-            y: 2.75,
-            w: 4.85,
-            h: 2.65,
+        if (stepRows.length) {
+          s.addText(stepRows, {
+            x: 7.52,
+            y: 2.9,
+            w: 4.98,
+            h: 2.85,
             valign: "top",
           });
         }
         if (slide.technicalNote) {
-          s.addText(`${t("Ghi chú kỹ thuật", "Technical note", "技術備註")}: ${slide.technicalNote}`, {
-            x: 7.65,
-            y: 5.55,
-            w: 4.85,
+          s.addText(`技術備註：${slide.technicalNote}`, {
+            x: 7.52,
+            y: 5.88,
+            w: 4.98,
             h: 0.85,
-            fontSize: 11,
+            fontSize: 10.5,
             color: theme.accent,
             bold: true,
-            fontFace: "Arial",
+            fontFace: "Microsoft JhengHei",
             valign: "top",
           });
         }
@@ -413,12 +439,12 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
         }
       });
 
-      // 3. Conclusion Slide
+      // 3. Conclusion Slide (Traditional Chinese)
       if (deck.conclusion) {
         const end = pptx.addSlide();
         end.background = { color: theme.bg };
         end.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.25, fill: { color: theme.primary } });
-        end.addText(deck.conclusion.title || t("Tổng kết & Kết quả đạt được", "Summary & Key Takeaways", "總結與成果"), {
+        end.addText(deck.conclusion.title || "總結與核心成果", {
           x: 0.8,
           y: 0.85,
           w: 11.7,
@@ -426,11 +452,11 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
           fontSize: 30,
           bold: true,
           color: theme.text,
-          fontFace: "Arial",
+          fontFace: "Microsoft JhengHei",
         });
         const takeawayRows = (deck.conclusion.keyTakeaways || []).filter(Boolean).map((item) => ({
           text: item,
-          options: { bullet: true, paraSpaceAfter: 12, fontSize: 16, color: theme.text, fontFace: "Arial" },
+          options: { bullet: true, paraSpaceAfter: 12, fontSize: 15.5, color: theme.text, fontFace: "Microsoft JhengHei" },
         }));
         if (takeawayRows.length) {
           end.addText(takeawayRows, { x: 0.9, y: 1.95, w: 11.4, h: 3.4, valign: "top" });
@@ -441,10 +467,10 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
             y: 5.65,
             w: 11.4,
             h: 0.9,
-            fontSize: 14,
+            fontSize: 13.5,
             color: theme.accent,
             bold: true,
-            fontFace: "Arial",
+            fontFace: "Microsoft JhengHei",
           });
         }
       }
@@ -470,9 +496,11 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
       "",
       ...deck.slides.flatMap((s, i) => [
         `## Slide ${i + 2}: ${s.stepTag} — ${s.title}`,
+        s.imageCaption ? `圖片說明：${s.imageCaption}` : "",
         s.summary,
-        ...s.bullets.map((b) => `- ${b}`),
-        s.technicalNote ? `Technical note: ${s.technicalNote}` : "",
+        ...(s.howToSteps || s.bullets || []).map((b, bIdx) => `${bIdx + 1}. ${b}`),
+        s.technicalNote ? `技術備註：${s.technicalNote}` : "",
+        s.speakerNotes ? `講者備註：${s.speakerNotes}` : "",
         "",
       ]),
     ];
@@ -496,9 +524,9 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
       <h1>{t("Gửi ảnh chụp bài làm → Tự động tạo PPT cho Canva", "Screenshots to Canva Presentation", "上傳作業截圖 → 自動產生 Canva 簡報")}</h1>
       <p className="subtitle">
         {t(
-          "Tải lên các ảnh chụp màn hình từng bước làm bài của bạn. AI sẽ tự động phân tích ảnh, viết tiêu đề, ý chính, ghi chú kỹ thuật và đóng gói sẵn file .PPTX (đã chèn đủ ảnh chụp) để mở và chỉnh sửa trực tiếp trên Canva.",
-          "Upload screenshots of your assignment steps. AI analyzes each screenshot, writes slide titles, key points and speaker notes, and exports a ready-to-import .PPTX deck with your screenshots embedded for Canva.",
-          "上傳每個步驟的作業截圖。AI 會自動分析圖片、撰寫標題、重點與講者備註，並匯出已嵌入截圖的 .PPTX 簡報檔，直接匯入 Canva 編輯。",
+          "Tải lên ảnh chụp bài làm (không cần xếp thứ tự hay tự ghi chú trước). AI sẽ tự động sắp xếp đúng trình tự quy trình, tự viết chú thích ảnh & cách làm chi tiết tương ứng với từng hình ảnh bằng 100% Tiếng Trung Phồn Thể (繁體中文), rồi xuất file .PPTX mở thẳng vào Canva.",
+          "Upload your work screenshots in any order. AI automatically sorts them into workflow order, writes image captions and step-by-step instructions matching each screenshot strictly in Traditional Chinese (繁體中文), and exports a ready-to-import .PPTX for Canva.",
+          "上傳作業截圖（無須手動排序或先寫備註）。AI 會自動依流程排序、自動撰寫每張圖片說明與對應操作步驟，全程強制以繁體中文輸出，並匯出可直接匯入 Canva 的 .PPTX 簡報檔。",
         )}
       </p>
 
@@ -662,13 +690,20 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
                 )}
               </div>
 
+              {deck.sortReason && (
+                <div className="canva-import-hint">
+                  <b>{t("AI đã tự động sắp xếp thứ tự quy trình (繁體中文):", "AI auto-sorted workflow order (繁體中文):", "AI 自動排序邏輯：")}</b>{" "}
+                  {deck.sortReason}
+                </div>
+              )}
+
               <div className="canva-slides-list">
                 {deck.slides.map((slide, idx) => {
                   const shot = shots[slide.imageIndex] ?? shots[idx];
                   return (
                     <article className="canva-slide-card" key={idx}>
                       <div className="canva-slide-visual">
-                        <span className="canva-slide-badge">{slide.stepTag || `${t("BƯỚC", "STEP", "步驟")} ${idx + 1}`}</span>
+                        <span className="canva-slide-badge">{slide.stepTag || `步驟 ${String(idx + 1).padStart(2, "0")}`}</span>
                         {shot?.previewUrl && <img src={shot.previewUrl} alt={slide.title} />}
                       </div>
                       <div className="canva-slide-editor">
@@ -677,27 +712,27 @@ export function CanvaPptStudio({ language, signedIn, onSignIn }: Props) {
                           value={slide.title}
                           onChange={(e) => updateSlideField(idx, "title", e.target.value)}
                         />
-                        <textarea
+                        <label className="field-label">{t("CHÚ THÍCH ẢNH TỰ ĐỘNG (圖片說明 · 繁體中文)", "AUTO IMAGE CAPTION (圖片說明)", "圖片說明（自動產生）")}</label>
+                        <input
                           className="text-input"
-                          rows={2}
-                          value={slide.summary}
-                          onChange={(e) => updateSlideField(idx, "summary", e.target.value)}
+                          value={slide.imageCaption || ""}
+                          onChange={(e) => updateSlideField(idx, "imageCaption", e.target.value)}
                         />
-                        <label className="field-label">{t("Ý CHÍNH TRÊN SLIDE (MỖI DÒNG 1 Ý)", "SLIDE BULLETS (ONE PER LINE)", "簡報重點（每行一項）")}</label>
+                        <label className="field-label">{t("CÁCH LÀM TƯƠNG ỨNG VỚI HÌNH ẢNH (操作步驟 · MỖI DÒNG 1 BƯỚC)", "HOW-TO STEPS FOR THIS IMAGE (操作步驟)", "對應此圖之操作步驟（每行一步）")}</label>
                         <textarea
                           className="text-input"
                           rows={4}
-                          value={(slide.bullets || []).join("\n")}
-                          onChange={(e) => updateSlideField(idx, "bullets", e.target.value.split("\n"))}
+                          value={(slide.howToSteps?.length ? slide.howToSteps : slide.bullets || []).join("\n")}
+                          onChange={(e) => updateSlideField(idx, "howToSteps", e.target.value.split("\n"))}
                         />
                         {slide.technicalNote && (
                           <div className="canva-slide-tech">
-                            <b>{t("Ghi chú kỹ thuật:", "Technical note:", "技術備註：")}</b> {slide.technicalNote}
+                            <b>技術備註：</b> {slide.technicalNote}
                           </div>
                         )}
                         {slide.speakerNotes && (
                           <div className="canva-slide-notes">
-                            <b>{t("Lời thuyết trình gợi ý:", "Speaker notes:", "講者備註：")}</b> {slide.speakerNotes}
+                            <b>講者備註：</b> {slide.speakerNotes}
                           </div>
                         )}
                       </div>

@@ -598,22 +598,32 @@ Rules: Distinguish clearly in the content what is directly visible in the image 
         captions = [];
       }
 
-      const outputLanguage = langCode(input.language);
-      const imageListText = files.map((f, i) => `Image ${i + 1} (${f.originalname})${captions[i] ? ` — user note: ${captions[i]}` : ""}`).join("\n");
+      const imageListText = files.map((f, i) => `Image index ${i} (${f.originalname})${captions[i] ? ` — user note: ${captions[i]}` : ""}`).join("\n");
       const systemPrompt = `You are MAPSTEPS AI, an expert presentation designer for geospatial, GIS, CAD, and technical coursework reports.
-The user uploaded ${files.length} screenshot(s) showing steps/results of their assignment work.
-Examine EVERY screenshot carefully in exact order (Image 1 to Image ${files.length}) and generate a clear, presentation-ready Canva / PowerPoint slide deck.
+The user uploaded ${files.length} screenshot(s) showing steps/results of their assignment work. The screenshots may be uploaded OUT OF ORDER and may have NO user notes.
+
+Your job:
+1. Examine EVERY screenshot carefully (imageIndex 0 to ${files.length - 1}).
+2. AUTOMATICALLY SORT the screenshots into the most logical step-by-step workflow order (from initial setup / data input -> processing / analysis -> styling / layout -> final result).
+3. For EACH screenshot, AUTOMATICALLY generate:
+   - A concise image caption ("imageCaption") describing exactly what is shown in that screenshot.
+   - Step-by-step instructions ("howToSteps") explaining HOW TO DO the exact procedure corresponding to that screenshot (menus, tools, parameters, and actions visible or directly required for that step).
+   - Concise presentation bullets ("bullets"), a "technicalNote", and presenter "speakerNotes".
+4. MANDATORY LANGUAGE RULE: Every single natural-language string in the JSON MUST be written EXCLUSIVELY in Traditional Chinese (繁體中文, Taiwan academic/technical standard). NEVER use Simplified Chinese (簡體中文), Vietnamese, or English sentences. Only keep standard software/tool/parameter names (such as ArcGIS Pro, QGIS, Buffer, Intersect, Clip, NDVI, EPSG:4326) when directly applicable, explained in 繁體中文.
 
 Return ONLY valid JSON with this exact shape:
 {
   "deckTitle": string,
   "subtitle": string,
+  "sortReason": string,
   "slides": [
     {
       "imageIndex": number,
       "stepTag": string,
       "title": string,
+      "imageCaption": string,
       "summary": string,
+      "howToSteps": string[],
       "bullets": string[],
       "technicalNote": string,
       "speakerNotes": string
@@ -626,16 +636,18 @@ Return ONLY valid JSON with this exact shape:
   }
 }
 
-Rules:
-- Create EXACTLY ${files.length} items in "slides", one for each uploaded screenshot with "imageIndex" from 0 to ${files.length - 1} in order.
-- Base every slide strictly on what is actually visible in that screenshot and the user's context/notes. Never invent invisible numbers, fake layers, or unseen results.
-- Keep slide text concise and scannable for presentation slides: "title" <= 10 words, "summary" 1 short sentence, 3–4 crisp "bullets" (each <= 18 words), 1 concise "technicalNote" (tool/parameter/check visible), and 2–3 sentences of helpful "speakerNotes" for presenting.
-- Write every natural-language string value exclusively in ${langName(outputLanguage)}. Keep all JSON keys in English exactly as specified.`;
+Strict Rules:
+- "slides" MUST contain EXACTLY ${files.length} items, using each integer "imageIndex" from 0 to ${files.length - 1} EXACTLY ONCE, ordered in the logical workflow sequence you determined.
+- "stepTag" must follow Traditional Chinese format like "步驟 01", "步驟 02", ...
+- "howToSteps" must have 3 to 4 concrete, actionable steps in 繁體中文 explaining how to reproduce what is shown in that specific screenshot.
+- "imageCaption" must be 1 clear sentence in 繁體中文 describing the screenshot itself.
+- Base every slide strictly on what is visible in the screenshot and the user's context. Never invent unseen numbers or fake layers.
+- Keep JSON keys in English exactly as specified, and ALL values 100% in Traditional Chinese (繁體中文).`;
 
       const userContent: Array<Record<string, unknown>> = [
         {
           type: "text",
-          text: `Language: ${langName(outputLanguage)}\nRequested title: ${input.title || "(infer from screenshots)"}\nSoftware/tool: ${input.software || "(infer from screenshots)"}\nAssignment context: ${input.context || "(none)"}\nUploaded screenshots:\n${imageListText}\nGenerate the structured slide deck JSON now.`,
+          text: `Output language: Traditional Chinese (繁體中文) ONLY — mandatory.\nRequested title: ${input.title || "(請依截圖自動命名)"}\nSoftware/tool: ${input.software || "(請依截圖判斷)"}\nAssignment context: ${input.context || "(無額外說明)"}\nUploaded screenshots (0-indexed):\n${imageListText}\nAutomatically sort the screenshots into logical workflow order, auto-caption each image, write how-to steps matching each image, and return the JSON in 繁體中文.`,
         },
         ...files.map((file) => ({
           type: "image_url",
@@ -648,8 +660,8 @@ Rules:
         headers: { "content-type": "application/json", authorization: `Bearer ${ai.apiKey}` },
         body: JSON.stringify({
           model: ai.visionModel,
-          temperature: 0.25,
-          max_tokens: 3600,
+          temperature: 0.2,
+          max_tokens: 4000,
           messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }],
         }),
         signal: AbortSignal.timeout(60000),
@@ -663,7 +675,7 @@ Rules:
       catch { return res.status(502).json({ error: "AI returned invalid presentation JSON. Please retry." }); }
 
       await insertUsage(req.userId!, null, ai.visionModel, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0);
-      res.json({ deck, language: outputLanguage, imageCount: files.length });
+      res.json({ deck, language: "zh-TW", imageCount: files.length });
     } catch (error) { next(error); }
   });
 }

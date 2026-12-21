@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, Camera, Check, ChevronRight, Clock3, Crosshair, Eye, EyeOff,
+  AlertCircle, Camera, Check, ChevronRight, ClipboardPaste, Clock3, Crosshair, Eye, EyeOff,
   Image as ImageIcon, Layers3, Loader2, Plus, RefreshCw, RotateCcw, Sparkles,
   Trash2, Upload, X, ZoomIn, ZoomOut,
 } from "lucide-react";
@@ -248,10 +248,10 @@ export function ReverseEngineering({ language, signedIn, onSignIn, projects, ini
     }
   }
 
-  async function handleImageFiles(fileList: FileList | null) {
-    const files = Array.from(fileList || []);
-    if (!files.length || !detail) return;
-    const remaining = 6 - detail.images.length;
+  async function uploadImageArray(files: File[]) {
+    const currentDetail = detailRef.current;
+    if (!files.length || !currentDetail) return;
+    const remaining = 6 - currentDetail.images.length;
     if (remaining <= 0) { setUploadError(t("Mỗi phân tích hỗ trợ tối đa 6 ảnh.", "Each analysis supports up to 6 images.", "每項分析最多支援 6 張圖片。")); return; }
     setUploadBusy(true); setUploadError("");
     let uploaded = 0;
@@ -268,11 +268,11 @@ export function ReverseEngineering({ language, signedIn, onSignIn, projects, ini
         const form = new FormData();
         form.append("image", file);
         try {
-          const result = await api<{ image: ReverseImage }>(`/reverse-analyses/${detail.analysis.id}/images`, { method: "POST", body: form });
+          const result = await api<{ image: ReverseImage }>(`/reverse-analyses/${currentDetail.analysis.id}/images`, { method: "POST", body: form });
           uploaded++;
           setDetail((prev) => prev ? { ...prev, images: [...prev.images, result.image] } : prev);
           setActiveImageId((current) => current || result.image.id);
-          setAnalyses((prev) => prev.map((item) => item.id === detail.analysis.id ? { ...item, image_count: item.image_count + 1, updated_at: new Date().toISOString() } : item));
+          setAnalyses((prev) => prev.map((item) => item.id === currentDetail.analysis.id ? { ...item, image_count: item.image_count + 1, updated_at: new Date().toISOString() } : item));
         } catch (error) {
           setUploadError(error instanceof Error ? error.message : t("Không tải được ảnh lên.", "Could not upload the image.", "無法上傳圖片。"));
         }
@@ -281,6 +281,75 @@ export function ReverseEngineering({ language, signedIn, onSignIn, projects, ini
       if (files.length > remaining) setUploadError(t("Chỉ tải lên số ảnh còn trống để giữ giới hạn 6 ảnh.", "Only the remaining slots were used to respect the 6-image limit.", "僅上傳剩餘名額以維持 6 張圖片上限。"));
     } finally { setUploadBusy(false); }
   }
+
+  async function handleImageFiles(fileList: FileList | null) {
+    await uploadImageArray(Array.from(fileList || []));
+  }
+
+  async function pasteFromClipboard() {
+    setUploadError("");
+    if (!detailRef.current) {
+      setUploadError(t("Hãy chọn hoặc tạo một phiên phân tích trước khi dán ảnh.", "Select or create an analysis session first.", "請先選擇或建立分析工作。"));
+      return;
+    }
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== "function") {
+      setNotice(t("Hãy nhấn Ctrl+V trực tiếp trên bàn phím để dán ảnh!", "Press Ctrl+V directly on your keyboard to paste!", "請直接按鍵盤 Ctrl+V 貼上圖片！"));
+      return;
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      const pasted: File[] = [];
+      let index = 1;
+      for (const item of items) {
+        const imgType = item.types.find((tp) => ["image/png", "image/jpeg", "image/webp"].includes(tp));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          const ext = imgType === "image/jpeg" ? "jpg" : imgType === "image/webp" ? "webp" : "png";
+          pasted.push(new File([blob], `pasted-image-${Date.now()}-${index++}.${ext}`, { type: imgType }));
+        }
+      }
+      if (!pasted.length) {
+        setUploadError(t("Clipboard chưa có ảnh. Hãy sao chép ảnh từ bất kỳ đâu rồi nhấn Ctrl+V.", "No image in clipboard. Copy an image anywhere and press Ctrl+V.", "剪貼簿中沒有圖片，請複製圖片後再按 Ctrl+V。"));
+        return;
+      }
+      await uploadImageArray(pasted);
+    } catch {
+      setNotice(t("Hãy nhấn Ctrl+V trực tiếp trên bàn phím để dán ảnh!", "Press Ctrl+V directly on your keyboard to paste!", "請直接按鍵盤 Ctrl+V 貼上圖片！"));
+    }
+  }
+
+  useEffect(() => {
+    if (!signedIn) return;
+    function onPaste(event: ClipboardEvent) {
+      if (!detailRef.current) return;
+      const pasted: File[] = [];
+      let idx = 1;
+      const items = event.clipboardData?.items;
+      if (items?.length) {
+        for (const item of Array.from(items)) {
+          if (item.kind === "file" && ["image/png", "image/jpeg", "image/webp"].includes(item.type)) {
+            const file = item.getAsFile();
+            if (file) {
+              const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png";
+              const named = file.name && file.name !== "image.png" ? file : new File([file], `pasted-image-${Date.now()}-${idx++}.${ext}`, { type: file.type });
+              pasted.push(named);
+            }
+          }
+        }
+      }
+      if (!pasted.length && event.clipboardData?.files?.length) {
+        for (const file of Array.from(event.clipboardData.files)) {
+          if (["image/png", "image/jpeg", "image/webp"].includes(file.type)) pasted.push(file);
+        }
+      }
+      if (pasted.length > 0) {
+        event.preventDefault();
+        void uploadImageArray(pasted);
+      }
+    }
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [signedIn, language]);
 
   async function deleteImage(image: ReverseImage) {
     if (!detail || busy || uploadBusy) return;
@@ -519,21 +588,27 @@ export function ReverseEngineering({ language, signedIn, onSignIn, projects, ini
                 <section className="studio-panel rev-input-panel">
                   <div className="panel-heading"><span className="panel-index">C</span><h2>{t("Trước phân tích · Ảnh gốc", "Before analysis · Source images", "分析前 · 原始圖片")}</h2><span className="panel-meta">{detail.images.length}/6</span></div>
                   <div className="rev-upload-actions">
+                    <button className="btn btn-secondary btn-small" onClick={() => void pasteFromClipboard()} disabled={uploadBusy || busy || detail.images.length >= 6}><ClipboardPaste size={14} />{t("Dán ảnh (Ctrl+V)", "Paste (Ctrl+V)", "貼上圖片")}</button>
                     <button className="btn btn-secondary btn-small" onClick={() => fileInputRef.current?.click()} disabled={uploadBusy || busy || detail.images.length >= 6}><Upload size={14} />{uploadBusy ? t("Đang tải ảnh...", "Uploading...", "上傳中...") : t("Tải nhiều ảnh", "Upload images", "上傳圖片")}</button>
                     <button className="btn btn-ghost btn-small" onClick={() => cameraInputRef.current?.click()} disabled={uploadBusy || busy || detail.images.length >= 6}><Camera size={14} />{t("Chụp ảnh", "Take photo", "拍照")}</button>
-                    <span className="upload-spec">PNG · JPG · WEBP · ≤ 3 MB</span>
+                    <span className="upload-spec">Ctrl+V · PNG · JPG · WEBP · ≤ 3 MB</span>
                     <input ref={fileInputRef} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={(event) => { void handleImageFiles(event.target.files); event.target.value = ""; }} />
                     <input ref={cameraInputRef} type="file" hidden accept="image/png,image/jpeg,image/webp" capture="environment" onChange={(event) => { void handleImageFiles(event.target.files); event.target.value = ""; }} />
                   </div>
                   {uploadError && <div className="inline-error" role="alert"><AlertCircle size={14} /><span>{uploadError}</span></div>}
 
                   {!detail.images.length ? (
-                    <div className="rev-dropzone">
+                    <div
+                      className="rev-dropzone"
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => { e.preventDefault(); void handleImageFiles(e.dataTransfer.files); }}
+                    >
                       <ImageIcon size={30} />
-                      <b>{t("Chưa có ảnh thành phẩm", "No product images yet", "尚無成品圖片")}</b>
-                      <p>{t("Tải lên ảnh bản đồ, bảng, biểu đồ hoặc ảnh chụp màn hình bài làm. Ảnh đầu tiên là ảnh tham chiếu để đánh dấu vùng.", "Upload a map, table, chart or screenshot of your work. The first image is the reference for marking regions.", "上傳地圖、表格、圖表或作業截圖；第一張圖片作為標記區域的參考圖。")}</p>
+                      <b>{t("Chưa có ảnh thành phẩm — Sao chép ảnh bất kỳ đâu rồi bấm Ctrl+V", "No product images yet — Copy any image and press Ctrl+V", "尚無成品圖片 — 複製圖片後按 Ctrl+V 即可貼上")}</b>
+                      <p>{t("Dán ảnh trực tiếp bằng Ctrl+V (từ web, Zalo, Word, thư mục, chụp màn hình) hoặc chọn tệp từ thiết bị. Ảnh đầu tiên là ảnh tham chiếu để đánh dấu vùng.", "Paste images directly with Ctrl+V from anywhere, drag & drop, or choose files. The first image is the reference for marking regions.", "可直接按 Ctrl+V 從任意位置貼上圖片、拖曳或選擇檔案；第一張圖片作為標記區域的參考圖。")}</p>
                       <div className="rev-dropzone-actions">
-                        <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}><Upload size={15} />{t("Chọn ảnh từ thiết bị", "Choose images", "從裝置選擇圖片")}</button>
+                        <button className="btn btn-primary" onClick={() => void pasteFromClipboard()}><ClipboardPaste size={15} />{t("Dán ảnh (Ctrl+V)", "Paste image (Ctrl+V)", "貼上圖片 (Ctrl+V)")}</button>
+                        <button className="btn btn-secondary" onClick={() => fileInputRef.current?.click()}><Upload size={15} />{t("Chọn ảnh từ thiết bị", "Choose images", "從裝置選擇圖片")}</button>
                         <button className="btn btn-secondary" onClick={() => cameraInputRef.current?.click()}><Camera size={15} />{t("Chụp từ camera", "Use camera", "使用相機拍照")}</button>
                       </div>
                     </div>

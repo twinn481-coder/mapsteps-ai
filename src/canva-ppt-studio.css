@@ -1,0 +1,267 @@
+.app .canva-ppt-page {
+  padding: 28px 36px 48px;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.app .canva-ppt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 20px;
+  margin-top: 24px;
+}
+
+.app .canva-ppt-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 22px;
+}
+
+.app .canva-ppt-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.app .canva-ppt-card-head h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.app .canva-ppt-card-head small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.app .canva-dropzone {
+  width: 100%;
+  min-height: 220px;
+  border: 1.5px dashed var(--rule);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.app .canva-dropzone:hover {
+  border-color: var(--forest);
+  background: var(--panel2);
+}
+
+.app .canva-dropzone span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.app .canva-shot-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.app .canva-shot-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app .canva-shot-thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: #181a18;
+  overflow: hidden;
+}
+
+.app .canva-shot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.app .canva-shot-index {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(20, 24, 21, 0.85);
+  color: #fff;
+  font: 600 11px var(--mono);
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+
+.app .canva-shot-meta {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app .canva-shot-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.app .canva-shot-actions .danger {
+  color: #b5473c;
+}
+
+.app .canva-ppt-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.app .canva-ppt-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(181, 71, 60, 0.12);
+  border: 1px solid rgba(181, 71, 60, 0.35);
+  color: #b5473c;
+  font-size: 13px;
+}
+
+.app .canva-ppt-generate-bar {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.app .canva-deck-preview {
+  margin-top: 28px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.app .canva-deck-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.app .canva-deck-toolbar h2 {
+  margin: 6px 0 4px;
+  font-size: 22px;
+}
+
+.app .canva-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.app .canva-open-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.app .canva-import-hint {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text);
+  margin-bottom: 20px;
+}
+
+.app .canva-slides-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.app .canva-slide-card {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 18px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.app .canva-slide-visual {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #161916;
+  aspect-ratio: 16 / 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app .canva-slide-visual img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.app .canva-slide-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: var(--forest);
+  color: var(--ivory);
+  font: 600 11px var(--mono);
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+
+.app .canva-slide-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app .canva-slide-title-input {
+  font-weight: 700 !important;
+  font-size: 15px !important;
+}
+
+.app .canva-slide-tech,
+.app .canva-slide-notes {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+@media (max-width: 960px) {
+  .app .canva-ppt-page {
+    padding: 20px 16px 96px;
+  }
+  .app .canva-ppt-grid,
+  .app .canva-slide-card,
+  .app .canva-ppt-row {
+    grid-template-columns: 1fr;
+  }
+}

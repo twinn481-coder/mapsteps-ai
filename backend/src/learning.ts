@@ -550,4 +550,120 @@ Rules: Distinguish clearly in the content what is directly visible in the image 
       res.json({ analysis: { ...row, result, language: outputLanguage, regions } });
     } catch (error) { next(error); }
   });
+
+  // ---------------------------------------------------------------------------
+  // Canva PPT Studio — generate structured presentation slides from work screenshots
+  // ---------------------------------------------------------------------------
+  const pptImagesUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 4 * 1024 * 1024, files: 10 },
+    fileFilter: (_req, file, cb) => {
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.mimetype)) {
+        cb(new Error("Canva PPT Studio accepts PNG, JPG or WEBP screenshots."));
+      } else {
+        cb(null, true);
+      }
+    },
+  });
+
+  app.post("/api/canva-ppt/generate", authenticate, aiLimiter, requireUploadsEnabled, pptImagesUpload.array("images", 10), async (req: AuthRequest, res, next) => {
+    try {
+      const files = (req.files as Express.Multer.File[] | undefined) || [];
+      if (!files.length) return res.status(400).json({ error: "Upload at least one screenshot of your work." });
+      for (const file of files) {
+        if (!imageSignatureMatches(file)) {
+          return res.status(415).json({ error: `File "${file.originalname}" does not match a valid PNG, JPEG or WEBP image.` });
+        }
+      }
+      if (!(await withinAiBudget(req.userId!, res))) return;
+      const ai = await resolveAiConfig(req.userId!);
+      const missing = aiMissingVars(ai, true);
+      if (missing.length) {
+        return res.status(503).json({ error: `AI vision provider is not configured. Missing: ${missing.join(", ")}.`, missing });
+      }
+      const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+      const input = z.object({
+        title: z.string().trim().max(200).optional().default(""),
+        software: z.string().trim().max(80).optional().default(""),
+        context: z.string().trim().max(3000).optional().default(""),
+        language: z.string().max(20).optional().default("vi"),
+        captions: z.string().max(12000).optional().default("[]"),
+      }).parse(body);
+
+      let captions: string[] = [];
+      try {
+        const parsed = JSON.parse(input.captions);
+        if (Array.isArray(parsed)) captions = parsed.map((c) => String(c ?? "").trim().slice(0, 300));
+      } catch {
+        captions = [];
+      }
+
+      const outputLanguage = langCode(input.language);
+      const imageListText = files.map((f, i) => `Image ${i + 1} (${f.originalname})${captions[i] ? ` — user note: ${captions[i]}` : ""}`).join("\n");
+      const systemPrompt = `You are MAPSTEPS AI, an expert presentation designer for geospatial, GIS, CAD, and technical coursework reports.
+The user uploaded ${files.length} screenshot(s) showing steps/results of their assignment work.
+Examine EVERY screenshot carefully in exact order (Image 1 to Image ${files.length}) and generate a clear, presentation-ready Canva / PowerPoint slide deck.
+
+Return ONLY valid JSON with this exact shape:
+{
+  "deckTitle": string,
+  "subtitle": string,
+  "slides": [
+    {
+      "imageIndex": number,
+      "stepTag": string,
+      "title": string,
+      "summary": string,
+      "bullets": string[],
+      "technicalNote": string,
+      "speakerNotes": string
+    }
+  ],
+  "conclusion": {
+    "title": string,
+    "keyTakeaways": string[],
+    "nextSteps": string
+  }
+}
+
+Rules:
+- Create EXACTLY ${files.length} items in "slides", one for each uploaded screenshot with "imageIndex" from 0 to ${files.length - 1} in order.
+- Base every slide strictly on what is actually visible in that screenshot and the user's context/notes. Never invent invisible numbers, fake layers, or unseen results.
+- Keep slide text concise and scannable for presentation slides: "title" <= 10 words, "summary" 1 short sentence, 3–4 crisp "bullets" (each <= 18 words), 1 concise "technicalNote" (tool/parameter/check visible), and 2–3 sentences of helpful "speakerNotes" for presenting.
+- Write every natural-language string value exclusively in ${langName(outputLanguage)}. Keep all JSON keys in English exactly as specified.`;
+
+      const userContent: Array<Record<string, unknown>> = [
+        {
+          type: "text",
+          text: `Language: ${langName(outputLanguage)}\nRequested title: ${input.title || "(infer from screenshots)"}\nSoftware/tool: ${input.software || "(infer from screenshots)"}\nAssignment context: ${input.context || "(none)"}\nUploaded screenshots:\n${imageListText}\nGenerate the structured slide deck JSON now.`,
+        },
+        ...files.map((file) => ({
+          type: "image_url",
+          image_url: { url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}` },
+        })),
+      ];
+
+      const response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${ai.apiKey}` },
+        body: JSON.stringify({
+          model: ai.visionModel,
+          temperature: 0.25,
+          max_tokens: 3600,
+          messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }],
+        }),
+        signal: AbortSignal.timeout(60000),
+      });
+      if (!response.ok) return res.status(502).json({ error: providerErrorDetail(response.status, await response.text().catch(() => "")) });
+      const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+      const raw = payload.choices?.[0]?.message?.content;
+      if (!raw) return res.status(502).json({ error: "AI provider returned an empty presentation." });
+      let deck: unknown;
+      try { deck = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); }
+      catch { return res.status(502).json({ error: "AI returned invalid presentation JSON. Please retry." }); }
+
+      await insertUsage(req.userId!, null, ai.visionModel, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0);
+      res.json({ deck, language: outputLanguage, imageCount: files.length });
+    } catch (error) { next(error); }
+  });
 }

@@ -710,18 +710,36 @@ Strict Rules:
         })),
       ];
 
-      const response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${ai.apiKey}` },
-        body: JSON.stringify({
-          model: ai.visionModel,
-          temperature: 0.2,
-          max_tokens: 2200,
-          messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }],
-        }),
-        signal: AbortSignal.timeout(60000),
-      });
-      if (!response.ok) return res.status(502).json({ error: providerErrorDetail(response.status, await response.text().catch(() => "")) });
+      const modelsToTry = ai.baseUrl.includes("generativelanguage.googleapis.com")
+        ? Array.from(new Set([ai.visionModel, "gemini-flash-lite-latest", "gemini-flash-latest"].filter(Boolean)))
+        : [ai.visionModel];
+
+      let response: globalThis.Response | null = null;
+      let usedModel = ai.visionModel;
+      for (const candidateModel of modelsToTry) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          usedModel = candidateModel;
+          response = await fetch(`${ai.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${ai.apiKey}` },
+            body: JSON.stringify({
+              model: candidateModel,
+              temperature: 0.2,
+              max_tokens: 2200,
+              messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userContent }],
+            }),
+            signal: AbortSignal.timeout(55000),
+          });
+          if (response.ok) break;
+          if (response.status === 503 || response.status === 429) {
+            await new Promise((r) => setTimeout(r, 1200));
+            continue;
+          }
+          break;
+        }
+        if (response?.ok) break;
+      }
+      if (!response || !response.ok) return res.status(502).json({ error: providerErrorDetail(response?.status || 503, await response?.text().catch(() => "") || "") });
       const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
       const raw = payload.choices?.[0]?.message?.content;
       if (!raw) return res.status(502).json({ error: "AI provider returned an empty presentation." });
@@ -729,7 +747,7 @@ Strict Rules:
       try { deck = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); }
       catch { return res.status(502).json({ error: "AI returned invalid presentation JSON. Please retry." }); }
 
-      await insertUsage(req.userId!, null, ai.visionModel, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0);
+      await insertUsage(req.userId!, null, usedModel, payload.usage?.prompt_tokens || 0, payload.usage?.completion_tokens || 0);
       res.json({ deck, language: "zh-TW", imageCount: files.length });
     } catch (error) { next(error); }
   });

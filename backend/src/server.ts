@@ -394,9 +394,12 @@ app.post("/api/auth/login", async (req, res, next) => {
 app.post("/api/auth/password-reset/request",async(req,res,next)=>{
   try{
     const {email}=resetRequestSchema.parse(req.body);
-    const user=await query<{id:string;email:string;name:string}>("SELECT id,email,name FROM users WHERE email=lower($1)",[email]);
     const smtpHost=process.env.SMTP_HOST,smtpUser=process.env.SMTP_USER,smtpPassword=process.env.SMTP_PASSWORD,appUrl=process.env.APP_BASE_URL;
-    if(user.rowCount&&smtpHost&&smtpUser&&smtpPassword&&appUrl){
+    if(!smtpHost||!smtpUser||!smtpPassword||!appUrl){
+      return res.status(503).json({error:"Email delivery is not configured on this server yet. Password reset links cannot be sent.",code:"EMAIL_NOT_CONFIGURED"});
+    }
+    const user=await query<{id:string;email:string;name:string}>("SELECT id,email,name FROM users WHERE email=lower($1)",[email]);
+    if(user.rowCount){
       const rawToken=randomBytes(32).toString("base64url");
       const tokenHash=createHash("sha256").update(rawToken).digest("hex");
       await query("UPDATE password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL",[user.rows[0].id]);

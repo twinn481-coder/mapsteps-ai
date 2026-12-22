@@ -876,6 +876,7 @@ body {
   color: #fbf9f5;
   padding: 13px 16px;
   box-shadow: 0 18px 44px rgba(52, 54, 49, 0.24);
+  z-index: 80;
 }
 
 .app.dark .toast {

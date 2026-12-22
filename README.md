@@ -32,6 +32,24 @@ The full-stack public site is deployed on Vercel at <https://mapsteps-ai.vercel.
 
 GitHub Pages hosts a **read-only interface preview** at <https://twinn481-coder.github.io/mapsteps-ai/>. It has no API/database, and sign-in, project creation, file upload, and AI actions are intentionally unavailable. The Render blueprint remains an alternative single-host deployment option.
 
+### Password reset email (SMTP)
+
+Password reset links can only be sent when the API has SMTP settings. Without them, `POST /api/auth/password-reset/request` now returns `503` with `code: "EMAIL_NOT_CONFIGURED"` and the interface explains that email delivery is not configured, instead of implying a message was sent. Required server variables: `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `APP_BASE_URL` (the public site URL, for example `https://mapsteps-ai.vercel.app`), and optionally `SMTP_PORT` (default `587`), `SMTP_SECURE` (`true` for port 465) and `SMTP_FROM`.
+
+For Gmail delivery, enable 2-Step Verification on the Google Account, create a 16-character **App password** (Google Account → Security → App passwords), then add these Production variables in Vercel (or `backend/.env` locally) and redeploy:
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=your-account@gmail.com
+SMTP_PASSWORD=the-16-character-app-password-without-spaces
+SMTP_FROM=your-account@gmail.com
+APP_BASE_URL=https://mapsteps-ai.vercel.app
+```
+
+Do not use the normal Gmail login password and never place these values in frontend variables or commit them.
+
 ## Repository layout
 
 - `src/`: React + TypeScript frontend

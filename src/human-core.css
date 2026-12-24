@@ -1125,6 +1125,16 @@ body {
   color: var(--muted);
 }
 
+.app .help-guide-actions {
+  justify-content: flex-start;
+  padding-top: 16px;
+  border-top: 1px solid rgba(222, 216, 204, 0.6);
+}
+
+.app .help-guide-actions .primary-button {
+  border-radius: 12px;
+}
+
 /* ---------------------------------------------------------------- Workspace sheet */
 .app .workspace-backdrop {
   padding: 24px;
@@ -1378,6 +1388,7 @@ body {
   .app .sidebar [data-nav="Reverse engineering"] { order: 3; }
   .app .sidebar [data-nav="Overview"] { order: 4; }
   .app .sidebar [data-nav="New project"] { order: 5; }
+  .app .sidebar [data-nav="Canva PPT"] { order: 5; }
   .app .sidebar [data-nav="My projects"] { order: 6; }
   .app .sidebar [data-nav="History"] { order: 7; }
   .app .sidebar [data-nav="Software library"] { order: 8; }

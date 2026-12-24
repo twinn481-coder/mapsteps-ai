@@ -1,0 +1,326 @@
+/* Full beginner guide modal */
+.app .guide-backdrop,
+.guide-backdrop {
+  z-index: 90;
+  padding: 24px;
+  background: rgba(52, 54, 49, 0.45);
+  backdrop-filter: blur(3px);
+}
+
+.user-guide-modal {
+  position: relative;
+  width: min(940px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #fbf9f5;
+  color: #343631;
+  border: 1px solid rgba(222, 216, 204, 0.85);
+  border-radius: 28px;
+  padding: 34px 38px 30px;
+  box-shadow: 0 34px 90px rgba(52, 54, 49, 0.22);
+  font-family: "Be Vietnam Pro", "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.72;
+  scroll-behavior: smooth;
+}
+
+.user-guide-modal * {
+  box-sizing: border-box;
+}
+
+.user-guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid rgba(222, 216, 204, 0.65);
+}
+
+.user-guide-head-copy {
+  min-width: 0;
+}
+
+.user-guide-head h2 {
+  margin: 10px 0 8px;
+  font: 600 clamp(25px, 3.4vw, 34px) / 1.18 "Be Vietnam Pro", sans-serif;
+  letter-spacing: -0.024em;
+  color: #343631;
+}
+
+.user-guide-head p {
+  margin: 0 0 8px;
+  max-width: 68ch;
+  color: #77786f;
+  font-size: 14px;
+  line-height: 1.72;
+}
+
+.user-guide-head small {
+  font-size: 11.5px;
+  color: #8b9278;
+  font-weight: 600;
+}
+
+.user-guide-modal .user-guide-close {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: #77786f;
+  background: rgba(234, 229, 219, 0.55);
+}
+
+.user-guide-modal .user-guide-close:hover {
+  background: #eae5db;
+  color: #343631;
+}
+
+.user-guide-toc {
+  margin: 22px 0 8px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: #f1ede4;
+}
+
+.user-guide-toc > b {
+  display: block;
+  margin-bottom: 10px;
+  font: 600 12.5px "Be Vietnam Pro", sans-serif;
+  color: #7c8873;
+}
+
+.user-guide-toc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.user-guide-toc-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(222, 216, 204, 0.85);
+  border-radius: 999px;
+  padding: 6px 10px 6px 7px;
+  background: #fbf9f5;
+  color: #4b5349;
+  font: 500 12px "Be Vietnam Pro", sans-serif;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.user-guide-toc-links button:hover {
+  border-color: #b8c2ac;
+  background: #ffffff;
+}
+
+.user-guide-toc-links button > span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 21px;
+  height: 21px;
+  border-radius: 999px;
+  background: #e3e9dd;
+  color: #3e5547;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.user-guide-toc-links button em {
+  font-style: normal;
+}
+
+.user-guide-toc-links button svg {
+  color: #9aa48a;
+  flex-shrink: 0;
+}
+
+.user-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.user-guide-section {
+  scroll-margin-top: 12px;
+  padding: 22px 2px 24px;
+  border-bottom: 1px solid rgba(222, 216, 204, 0.55);
+}
+
+.user-guide-section:last-child {
+  border-bottom: 0;
+}
+
+.user-guide-section h3 {
+  margin: 0 0 10px;
+  font: 600 19px/1.35 "Be Vietnam Pro", sans-serif;
+  letter-spacing: -0.018em;
+  color: #343631;
+}
+
+.user-guide-intro {
+  margin: 0 0 14px;
+  max-width: 72ch;
+  color: #5f675e;
+}
+
+.user-guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.user-guide-steps li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 11px;
+  align-items: flex-start;
+}
+
+.user-guide-steps li > span {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e3e9dd;
+  color: #3e5547;
+  font: 600 11.5px "Be Vietnam Pro", sans-serif;
+  margin-top: 1px;
+}
+
+.user-guide-steps li > p {
+  margin: 0;
+  color: #454e45;
+}
+
+.user-guide-bullets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.user-guide-bullets li {
+  position: relative;
+  padding-left: 20px;
+  color: #454e45;
+}
+
+.user-guide-bullets li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9aa48a;
+}
+
+.user-guide-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 13px 15px;
+  border-radius: 16px;
+  background: #f2eee5;
+  color: #5f675e;
+}
+
+.user-guide-note > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #b06f52;
+}
+
+.user-guide-note b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9b5c42;
+}
+
+.user-guide-note p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.68;
+}
+
+.user-guide-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(222, 216, 204, 0.65);
+  font-size: 12px;
+  color: #77786f;
+}
+
+.user-guide-foot .text-button {
+  color: #344a3f;
+  font: 600 12.5px "Be Vietnam Pro", sans-serif;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.user-guide-foot .text-button:hover {
+  color: #b06f52;
+}
+
+@media (max-width: 860px) {
+  .app .guide-backdrop,
+  .guide-backdrop {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .user-guide-modal {
+    width: 100%;
+    max-height: 100vh;
+    height: 100vh;
+    border-radius: 0;
+    border: 0;
+    padding: 24px 20px 26px;
+  }
+
+  .user-guide-toc {
+    padding: 14px 14px;
+    border-radius: 16px;
+  }
+
+  .user-guide-toc-links {
+    gap: 6px;
+  }
+
+  .user-guide-toc-links button {
+    font-size: 11.5px;
+  }
+
+  .user-guide-section {
+    padding: 18px 0 20px;
+  }
+
+  .user-guide-section h3 {
+    font-size: 17.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-guide-modal {
+    scroll-behavior: auto;
+  }
+}

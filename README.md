@@ -50,6 +50,16 @@ APP_BASE_URL=https://mapsteps-ai.vercel.app
 
 Do not use the normal Gmail login password and never place these values in frontend variables or commit them.
 
+### Beginner user guides
+
+Detailed illustrated-text guides for new users are available in three languages:
+
+- Vietnamese: [`docs/USER_GUIDE_vi.md`](docs/USER_GUIDE_vi.md)
+- Traditional Chinese: [`docs/USER_GUIDE_zh-TW.md`](docs/USER_GUIDE_zh-TW.md)
+- English: [`docs/USER_GUIDE_en.md`](docs/USER_GUIDE_en.md)
+
+The same content (`src/guide-content.ts`) is rendered inside the app as a readable modal: **Help & support → Read the full user guide** (`src/user-guide.tsx`). The app displays the guide in the currently selected interface language only.
+
 ## Repository layout
 
 - `src/`: React + TypeScript frontend
